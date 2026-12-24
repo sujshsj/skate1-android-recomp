@@ -1,0 +1,230 @@
+# Skate 1 — Android ARM64 Static Recompilation Port
+
+[![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/ndk)
+[![Graphics](https://img.shields.io/badge/Graphics-Vulkan%201.1%2B%20(Adreno%206xx%2B)-AC162C?logo=vulkan&logoColor=white)](https://www.vulkan.org/)
+[![Engine](https://img.shields.io/badge/Recompiler-ReXGlue%20v0.10.0-4B8BBE)](https://github.com/GenryTheFox0/rexglue-android)
+[![Version](https://img.shields.io/badge/Release-v1.7%20(code%208)-7AC943)](./CHANGELOG.md)
+[![License](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](./LICENSE)
+
+Static PowerPC → C++23 → ARM64 recompilation port of **Skate** (*Skate 1*, Xbox 360, PAL) for **Android (`arm64-v8a`)**, built on top of [`GenryTheFox0/rexglue-android`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`).
+
+> **Legal Notice:** This repository contains **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`) to build or play.
+
+---
+
+## Table of Contents
+
+- [Target Title & Requirements](#target-title--requirements)
+- [Status & Verification Matrix](#status--verification-matrix)
+- [Key Features](#key-features)
+- [Architecture](#architecture)
+- [On-Screen Xbox 360 Controls](#on-screen-xbox-360-controls)
+- [Settings & Presets](#settings--presets)
+- [v1.7 Mobile GPU & Pacing Optimizations](#v17-mobile-gpu--pacing-optimizations)
+- [Installation (Prebuilt APK + Your Game Dump)](#installation-prebuilt-apk--your-game-dump)
+- [Building from Source](#building-from-source)
+- [Debugging & Log Export (`RexPerf`)](#debugging--log-export-rexperf)
+- [Repository Layout](#repository-layout)
+- [Credits & License](#credits--license)
+
+---
+
+## Target Title & Requirements
+
+| Field | Value |
+| --- | --- |
+| **Game** | Skate (*Skate 1*, EA Black Box) |
+| **Region / IDs** | PAL — Title ID `45410813`, Media ID `1F6E4912` |
+| **Android Package** | `org.rexglue.skate1` (`minSdk 30` / Android 11+, `targetSdk 35`) |
+| **ABI** | `arm64-v8a` (`-O3 -march=armv8.2-a -mtune=cortex-a76`) |
+| **Graphics API** | Vulkan 1.1+ (`android.hardware.vulkan.version` `0x401000`) |
+| **Storage** | ~3.3 GB extracted game folder (copied into app external files) |
+| **Tested Phone** | Xiaomi `25057RN09I` — Snapdragon 6 Gen 3 (`blair`), Adreno 619 (`API 1.3.128`, driver `0762.40`), 8 GB RAM, Android 16 (SDK 36), `2340×1080` 120 Hz |
+
+---
+
+## Status & Verification Matrix
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Boot & Rendering (Vulkan `fbo`) | Working on phone | Boots past EA/intro into menus & skater creation on Adreno 619 (zero crashes in v1.5–v1.6 logs after adding 310 missing `blr` stubs incl. `0x8242B3E0`). |
+| Audio | Working (with fallback) | SDL3/AAudio 48 kHz 6-channel output, plus silent pacing fallback loop to prevent guest audio deadlocks when no device opens. |
+| On-Screen Xbox 360 Controls | Working | Always-visible Left Stick (`MOVE`), Right Stick (`FLICK-IT` + floating fallback), colored A/B/X/Y, D-Pad, LT/LB/L3/RT/RB/R3, BACK/START, opacity/HIDE/PAD pills. |
+| Physical Gamepad Support | Supported | Via SDL3 (`auto` mode hides touch pad when a physical gamepad connects; `on` keeps touch pad visible). |
+| In-App Settings & Presets | Working | 3 one-tap presets (`ULTRA 60 FPS`, `BALANCED`, `QUALITY`) and 35 real CVar/overlay settings persisted in `SharedPreferences`. |
+| Performance / Lag (v1.7) | Needs real-device re-test | Linux `llvmpipe` smoke test (`skate1_008.log`) passed with 0 errors and verified `Direct fast 32bpp resolve pipeline created`, `robustBufferAccess disabled`, and `mode=3` (FIFO Relaxed). Actual Snapdragon 6 Gen 3 / Adreno 619 FPS and typewriter-screen smoothness still need confirmation on physical hardware. |
+
+---
+
+## Key Features
+
+- **Native ARM64 Static Recompilation** — PowerPC instructions recompiled ahead-of-time to C++23 and compiled with Clang/NDK `-O3 -march=armv8.2-a -mtune=cortex-a76`.
+- **713 Explicit Function Definitions & 2 Switch Tables** in [`skate1_config.toml`](./skate1_config.toml):
+  - 6 `.CRT$XCA..XCZ` static-initializer hash functions called from `_initterm` (`sub_82E01F40`)
+  - 47 MSVC multiple-inheritance `this`-adjustor thunks
+  - 145+ `bctr`-preceded vtable entries (plus inline jump tables at `0x822BF1FC` and `0x828B48DC`)
+  - 191 `lis+addi` / `.rdata` callback functions
+  - 310 standalone `blr` stubs (including `0x8242B3E0`)
+  - ABI-safe register localization (`ctr`, `xer`, `cr`, `reserved`, `non_volatile` as locals; `non_argument_as_local = false` to prevent a heap-lock deadlock)
+- **Android Mobile GPU Optimizations** ([`patches/rexglue-android.patch`](./patches/rexglue-android.patch)):
+  - `vulkan_direct_resolve_fast32` — single compute dispatch reading host render targets directly (replaces the upstream stub that still ran full RT dump → EDRAM buffer → copy)
+  - `vulkan_deferred_resolve_clears` — defers resolve clears into the next guest render pass (`vkCmdClearAttachments`), cutting TBDR render-pass churn on Adreno 619
+  - `vulkan_robust_buffer_access` — toggleable bounds checking on shader buffer accesses (`false` in `ULTRA 60 FPS` and `BALANCED`)
+  - `vulkan_skip_inert_no_pixel_draws` & `vulkan_reuse_unchanged_draw_bindings`
+  - Fixed `VulkanSharedMemory` `kComputeWrite` barrier mask (`VK_ACCESS_SHADER_READ_BIT` → `VK_ACCESS_SHADER_WRITE_BIT`)
+  - VBlank catch-up burst cap in `GraphicsSystem`
+- **Dedicated Lightweight FPS Badge** — Rendered in a tiny `WRAP_CONTENT` `TextView` in [`GameActivity.java`](./android/app/src/main/java/org/rexglue/app/GameActivity.java) backed by lock-free `vkQueuePresentKHR` atomics in `vulkan_presenter.cpp`, so updates never invalidate the full-screen `2340×1080` `TouchPadView` overlay.
+- **Explicit 60 Hz Display Mode Selection** — Chooses a matching `Display.Mode` ID to help Xiaomi HyperOS drop from 120 Hz to 60 Hz.
+- **One-Tap Log Export** — `EXPORT LOGS` writes runtime logs, `crash.log`, and `logcat` (including `RexPerf` timing lines) directly to `Download/skate1_log_<timestamp>.txt`.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    XEX["Skate 1 PAL<br/>default.xex (user dump)"] --> REX["ReXGlue v0.10.0<br/>+ skate1_config.toml"]
+    REX --> GEN["Generated C++23<br/>(not in repo)"]
+    GEN --> LIBMAIN["libmain.so<br/>(ARM64 -O3)"]
+    PATCH["patches/rexglue-android.patch<br/>(27 files, +1548/-140)"] --> SDK["rexglue-android<br/>@ 270de89"]
+    SDK --> RT["librexruntime.so<br/>librexgpu-xenos.so"]
+    JAVA["android/ Java Shell<br/>Launcher, Settings, GameActivity, TouchPadView"] --> APK["Skate_1-android.apk<br/>(arm64-v8a, v2 signed)"]
+    LIBMAIN --> APK
+    RT --> APK
+```
+
+---
+
+## On-Screen Xbox 360 Controls
+
+Configured via [`android/app/src/main/assets/touchpad.txt`](./android/app/src/main/assets/touchpad.txt) and drawn in [`TouchPadView.java`](./android/app/src/main/java/org/rexglue/app/TouchPadView.java) (zero per-frame allocations, zero blur shadows):
+
+| Button / Stick | Skate 1 Action |
+| --- | --- |
+| **Left Stick** | Move / Steer |
+| **Right Stick (FLICK)** | Flick-It tricks (ollie, flips, shuvits) — also supports floating swipe anywhere on the right half |
+| **A** | Push R |
+| **X** | Push L |
+| **B** | Brake |
+| **Y** | Challenge |
+| **LT / RT** | Grab L / Grab R |
+| **LB / RB** | Session Marker / Gesture |
+| **L3 / R3** | Camera / Trick |
+| **BACK / START** | Map / Pause |
+| **Top Pills** | Opacity (`88%` / `58%` / `34%`), `HIDE` / `PAD` toggle |
+
+---
+
+## Settings & Presets
+
+Managed in [`AppSettings.java`](./android/app/src/main/java/org/rexglue/app/AppSettings.java) and [`SettingsDialogHelper.java`](./android/app/src/main/java/org/rexglue/app/SettingsDialogHelper.java), with defaults mirrored in [`android/app/src/main/assets/args.txt`](./android/app/src/main/assets/args.txt):
+
+| Setting | `ULTRA 60 FPS` | `BALANCED` (default) | `QUALITY` |
+| --- | --- | --- | --- |
+| Resolution Scale (`setFixedSize`) | `540p` | `720p` | `native` (1080p) |
+| Present Mode / VSync | `fifo_relaxed` (`vsync=true`) | `fifo_relaxed` (`vsync=true`) | `fifo` (`vsync=true`) |
+| Refresh Target | `60 Hz` | `60 Hz` | `60 Hz` |
+| Direct Fast32 Resolve | `ON` | `ON` | `ON` |
+| Deferred Resolve Clears | `ON` | `ON` | `OFF` |
+| Shader Bounds Checks (`robustBufferAccess`) | `OFF` | `OFF` | `ON` |
+| Skip Inert No-PS Draws | `ON` | `ON` | `OFF` |
+| Reuse Unchanged Bindings | `ON` | `ON` | `OFF` |
+| 64-bit Gamma RT (`unorm16`) | `OFF` | `OFF` | `ON` |
+| Native 2x MSAA | `OFF` | `OFF` | `ON` |
+| Anisotropic Filtering | `OFF` | `OFF` | `4x` |
+| Occlusion Queries | `OFF` | `OFF` | `ON` |
+| Texture Cache (Hard) | `384 MB` | `512 MB` | `768 MB` |
+| Shader Compile Threads | `2` | `2` | `3` |
+| Clear Memory Page State | `OFF` | `OFF` | `ON` |
+| Log Level | `error` | `error` | `warning` |
+
+Users can also place manual flag overrides in `Android/data/org.rexglue.skate1/files/args.txt`.
+
+---
+
+## v1.7 Mobile GPU & Pacing Optimizations
+
+Analysis of the v1.6 phone log (`Xiaomi 25057RN09I`, Adreno 619, `540p`) identified four concrete bottlenecks:
+
+1. **EDRAM Resolve Round Trip** — upstream `direct_host_resolve=true` in `render_target_cache.cpp` was a stub that still executed `DumpRenderTargets()` → EDRAM buffer → copy, plus a separate render pass for every resolve clear. v1.7 ports real `vulkan_direct_resolve_fast32` + `vulkan_deferred_resolve_clears`.
+2. **Shader Bounds Checking & Draw Overhead** — `robustBufferAccess` was unconditionally enabled on all shader buffer accesses. v1.7 adds `vulkan_robust_buffer_access`, `vulkan_skip_inert_no_pixel_draws`, `vulkan_reuse_unchanged_draw_bindings`, and fixes the `kComputeWrite` barrier mask.
+3. **1000 Hz VBlank Bursting & Unpaced `MAILBOX`** — `vsync=false` drove the guest VBlank thread at `guest_tick_frequency / 1000` with an uncapped catch-up loop, saturating the single Adreno 619 queue and triggering `QueueBuffer time out (avg=407ms, max=1671ms)`. v1.7 caps catch-up ticks and defaults to `fifo_relaxed` (`vsync=true`).
+4. **Full-Screen HWUI Overlay Redraws** — `TouchPadView$2` (appearing 41× in `MIUIScout ANR`) invalidated the entire `2340×1080` transparent overlay every 350 ms. v1.7 isolates the FPS badge into a tiny `WRAP_CONTENT` `TextView`.
+
+---
+
+## Installation (Prebuilt APK + Your Game Dump)
+
+1. Install `Skate_1-android.apk` (if updating from an older build signed with the same key, **update directly without uninstalling** to keep your game data).
+2. Extract your own **Skate 1 (PAL, `45410813`)** Xbox 360 ISO to a folder on your phone containing `default.xex`.
+3. Open **Skate 1** → tap **INSTALL THE GAME** and select that folder (the launcher copies the files into `Android/data/org.rexglue.skate1/files/game`).
+4. Tap **SETTINGS** → pick **ULTRA 60 FPS** (recommended for Adreno 619 / Snapdragon 6 Gen 3) or **BALANCED**, then tap **PLAY**.
+
+---
+
+## Building from Source
+
+See [`BUILDING.md`](./BUILDING.md) for the full step-by-step reproducible guide covering:
+- Cloning `GenryTheFox0/rexglue-android` at `270de89` and applying [`patches/rexglue-android.patch`](./patches/rexglue-android.patch)
+- Running ReXGlue codegen with [`skate1_manifest.toml`](./skate1_manifest.toml) and [`skate1_config.toml`](./skate1_config.toml)
+- Cross-compiling `librexruntime.so`, `librexgpu-xenos.so`, and `libmain.so` for `arm64-v8a`
+- Stripping, configuring `android/rex.properties` from [`rex.properties.example`](./android/rex.properties.example), and building a signed release APK
+
+---
+
+## Debugging & Log Export (`RexPerf`)
+
+Even with `log_level=error`, v1.7 logs lightweight periodic diagnostics to Android `logcat` under the **`RexPerf`** tag every ~3 seconds:
+
+```text
+RexPerf: Swapchain: 1170x540 mode=3 minImg=3 fmt=37
+RexPerf: Present: 30.2 fps | 1170x540 mode=3 ui=0/90 | avg_ms: total=12.40 max=34.1 acq=8.10 rec=0.35 sub=1.80 prs=2.15
+RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=kind-or-64bpp) | def_clear: def=90 pass=85 standalone=5 imm=0
+```
+
+Tap **EXPORT LOGS** on the launcher to save `crash.log`, runtime logs, and `logcat` (including `RexPerf`) to `Download/skate1_log_<timestamp>.txt`.
+
+---
+
+## Repository Layout
+
+```text
+├── CMakeLists.txt
+├── CMakePresets.json
+├── skate1_manifest.toml          # ReXGlue project manifest (45410813)
+├── skate1_config.toml            # 713 explicit functions/stubs, 2 switch tables, codegen flags
+├── src/
+│   ├── main.cpp                  # REX_DEFINE_APP entry point
+│   └── skate1_app.h              # Skate1App subclass of rex::ReXApp
+├── patches/
+│   └── rexglue-android.patch     # Unified diff vs GenryTheFox0/rexglue-android @ 270de89
+├── android/
+│   ├── rex.properties.example    # Sanitized signing & SDL3 path template
+│   └── app/src/main/
+│       ├── AndroidManifest.xml
+│       ├── assets/
+│       │   ├── args.txt          # Default CVars for Adreno 619
+│       │   └── touchpad.txt      # Skate 1 Xbox 360 action labels
+│       └── java/org/rexglue/app/
+│           ├── AppSettings.java
+│           ├── GameActivity.java
+│           ├── GameImport.java
+│           ├── LauncherActivity.java
+│           ├── SettingsDialogHelper.java
+│           └── TouchPadView.java
+├── BUILDING.md
+├── CHANGELOG.md
+└── LICENSE
+```
+
+---
+
+## Credits & License
+
+- **[ReXGlue / `rexglue-android`](https://github.com/GenryTheFox0/rexglue-android)** by Tom Clay, GenryTheFox0, and contributors — static recompilation framework and Android Vulkan shell.
+- **[Xenia](https://xenia.jp)** by Ben Vanik and contributors — Xbox 360 GPU/kernel/audio emulation foundations.
+- **`rexglue-skate3-android`** reference fork — inspiration/source for `vulkan_direct_resolve_fast32`, `vulkan_deferred_resolve_clears`, `vulkan_robust_buffer_access`, `vulkan_skip_inert_no_pixel_draws`, and `vulkan_reuse_unchanged_draw_bindings`.
+- **[SDL3](https://libsdl.org/)** — Android activity/surface/audio/gamepad integration.
+- *Skate* is a trademark of Electronic Arts Inc. This project is an independent, non-commercial fan port and is not affiliated with or endorsed by EA or Microsoft.
+
+Released under the [BSD-3-Clause License](./LICENSE).

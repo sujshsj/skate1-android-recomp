@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// rex.properties is written by port.ps1 (the game's name, package, version and signing key). A file and not
+// -P options: a game's name can hold spaces, apostrophes or Cyrillic, which a command line mangles.
+def rex = new Properties()
+def rexFile = rootProject.file('rex.properties')
+if (rexFile.isFile()) rexFile.withReader('UTF-8') { rex.load(it) }
+def opt = { String name, String fallback -> rex.getProperty(name, fallback) }
+
+android {
+    namespace 'org.rexglue.app'
+    compileSdk 35
+    buildToolsVersion '35.0.0'  // the ones setup.ps1 installs (the plugin's default would be downloaded on top)
+
+    defaultConfig {
+        applicationId opt('appId', 'org.rexglue.game')
+        minSdk 30
+        targetSdk 35
+        versionCode opt('versionCode', '1').toInteger()
+        versionName opt('versionName', '1.0')
+        // Android string resources need ' and " escaped
+        def bs = '\\'
+        resValue 'string', 'app_name', opt('appName', 'ReXGlue Game')
+                .replace(bs, bs + bs).replace("'", bs + "'").replace('"', bs + '"')
+    }
+
+    sourceSets {
+        main {
+            // the game's libraries, staged by port.ps1: libmain.so, librexruntime.so, librexgpu-*.so, libc++_shared.so
+            jniLibs.srcDirs = ['jniLibs']
+            // SDL3's Java side (SDLActivity and friends), straight from the SDK's SDL3 submodule
+            java.srcDirs += [opt('sdlJava', '../../../thirdparty/sdl3/android-project/app/src/main/java')]
+        }
+    }
+
+    // Unpacked on install: the runtime finds its own folder (and the GPU plugin beside it) through dladdr.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    signingConfigs {
+        release {
+            if (rex.getProperty('keystore')) {
+                storeFile file(rex.getProperty('keystore'))
+                storePassword rex.getProperty('keystorePassword')
+                keyAlias rex.getProperty('keyAlias', 'rexglue')
+                keyPassword rex.getProperty('keystorePassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // without a key of its own the APK is signed with the debug key - fine to try, not to publish
+            signingConfig rex.getProperty('keystore') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    lint { abortOnError false; checkReleaseBuilds false }
+}

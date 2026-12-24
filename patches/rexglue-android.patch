@@ -1,0 +1,2518 @@
+diff --git a/include/rex/audio/sdl/sdl_audio_driver.h b/include/rex/audio/sdl/sdl_audio_driver.h
+index f8949ca..5c1f072 100644
+--- a/include/rex/audio/sdl/sdl_audio_driver.h
++++ b/include/rex/audio/sdl/sdl_audio_driver.h
+@@ -11,9 +11,11 @@
+ 
+ #pragma once
+ 
++#include <atomic>
+ #include <mutex>
+ #include <queue>
+ #include <stack>
++#include <thread>
+ 
+ #include <rex/audio/audio_driver.h>
+ #include <rex/thread.h>
+@@ -34,12 +36,15 @@ class SDLAudioDriver : public AudioDriver {
+  protected:
+   static void SDLCallback(void* userdata, SDL_AudioStream* stream, int additional_amount,
+                           int total_amount);
++  void StartSilentFallback();
+ 
+   rex::thread::Semaphore* semaphore_ = nullptr;
+ 
+   SDL_AudioStream* sdl_stream_ = nullptr;
+   bool sdl_initialized_ = false;
+   uint8_t sdl_device_channels_ = 0;
++  std::atomic<bool> silent_running_{false};
++  std::thread silent_thread_;
+ 
+   static const uint32_t frame_frequency_ = 48000;
+   static const uint32_t frame_channels_ = 6;
+diff --git a/include/rex/codegen/function_graph.h b/include/rex/codegen/function_graph.h
+index c64271b..c2c1898 100644
+--- a/include/rex/codegen/function_graph.h
++++ b/include/rex/codegen/function_graph.h
+@@ -197,9 +197,10 @@ class FunctionGraph {
+       functionsByBase_;  // sorted by base for O(log f) interval lookup
+   std::unordered_map<uint32_t, bool> functionHasXrefs_;  // entry -> hasXrefs
+   std::vector<std::pair<uint32_t, uint32_t>> chunks_;    // base, size pairs
++  std::unordered_map<uint32_t, std::vector<uint32_t>> unresolvedJumpWaiters_;
+   MemoryReader memoryReader_;
+ 
+-  // Notify all PENDING functions that a new function was added
++  // Notify PENDING functions waiting on newFunction's address
+   void notifyFunctionAdded(FunctionNode* newFunction);
+ };
+ 
+diff --git a/include/rex/graphics/vulkan/command_processor.h b/include/rex/graphics/vulkan/command_processor.h
+index 696ff48..e2bb995 100644
+--- a/include/rex/graphics/vulkan/command_processor.h
++++ b/include/rex/graphics/vulkan/command_processor.h
+@@ -787,6 +787,11 @@ class VulkanCommandProcessor : public CommandProcessor {
+   // Currently used samplers.
+   std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>> current_samplers_vertex_;
+   std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>> current_samplers_pixel_;
++  // Previous draw's sampler binding identity for vulkan_reuse_unchanged_draw_bindings.
++  bool draw_binding_state_valid_ = false;
++  uint64_t draw_binding_submission_ = 0;
++  const VulkanShader* draw_binding_vertex_shader_ = nullptr;
++  const VulkanShader* draw_binding_pixel_shader_ = nullptr;
+ 
+   // Cache render pass currently started in the command buffer with the
+   // framebuffer. For dynamic rendering, current_render_pass_ is VK_NULL_HANDLE
+diff --git a/include/rex/graphics/vulkan/render_target_cache.h b/include/rex/graphics/vulkan/render_target_cache.h
+index 34f7033..c0e4d88 100644
+--- a/include/rex/graphics/vulkan/render_target_cache.h
++++ b/include/rex/graphics/vulkan/render_target_cache.h
+@@ -119,6 +119,7 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+                                          uint32_t* color_attachment_count_out,
+                                          VkRenderingAttachmentInfo* depth_attachment,
+                                          VkRenderingAttachmentInfo* stencil_attachment) const;
++  void FlushDeferredResolveClearsIntoEnteredRenderPass(const VkExtent2D& render_area_extent);
+ 
+   // Using R16G16[B16A16]_SNORM, which are -1...1, not the needed -32...32.
+   // Persistent data doesn't depend on this, so can be overriden by per-game
+@@ -358,6 +359,15 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+       current_layout_ = layout;
+     }
+ 
++    struct DeferredClear {
++      Transfer::Rectangle rectangle;
++      uint64_t clear_value;
++      uint32_t tiles_start;
++      uint32_t tiles_length;
++    };
++    std::vector<DeferredClear>& deferred_clears() { return deferred_clears_; }
++    const std::vector<DeferredClear>& deferred_clears() const { return deferred_clears_; }
++
+     uint32_t temporary_sort_index() const { return temporary_sort_index_; }
+     void SetTemporarySortIndex(uint32_t index) { temporary_sort_index_ = index; }
+ 
+@@ -383,6 +393,9 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+     VkAccessFlags current_access_mask_ = 0;
+     VkImageLayout current_layout_ = VK_IMAGE_LAYOUT_UNDEFINED;
+ 
++    // Pending deferred resolve clears awaiting the next render pass or read.
++    std::vector<DeferredClear> deferred_clears_;
++
+     // Temporary storage for indices in operations like transfers and dumps.
+     uint32_t temporary_sort_index_ = 0;
+   };
+@@ -758,6 +771,8 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+     uint32_t source_base_tiles;
+     uint32_t source_pitch_tiles;
+     uint32_t dispatch_first_tile;
++    uint32_t height_pixels;
++    uint32_t source_format_case;
+   };
+ 
+   struct DirectResolvePipelineKey {
+@@ -802,9 +817,21 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+ 
+   VkPipeline GetDumpPipeline(DumpPipelineKey key);
+   VkPipeline GetDirectResolvePipeline(DirectResolvePipelineKey key);
++  VkPipeline GetDirectResolveFast32Pipeline(bool is_depth, xenos::MsaaSamples source_msaa_samples);
+   bool TryResolveCopyDirectly(const draw_util::ResolveInfo& resolve_info,
+                               draw_util::ResolveCopyShaderIndex copy_shader,
+-                              bool draw_resolution_scaled);
++                              bool draw_resolution_scaled, VulkanSharedMemory& shared_memory,
++                              const draw_util::ResolveCopyShaderConstants& copy_shader_constants);
++
++  void DeferResolveClear(VulkanRenderTarget& render_target,
++                         const Transfer::Rectangle& clear_rectangle, uint64_t clear_value);
++  void FlushDeferredResolveClears(VulkanRenderTarget& render_target);
++  void FlushDeferredResolveClearsBeforeEdramRead(uint32_t base_tiles, uint32_t length_tiles);
++  VkClearDepthStencilValue GetResolveClearDepthStencilValue(RenderTargetKey key,
++                                                            uint64_t clear_value) const;
++  VkClearColorValue GetResolveClearColorValue(RenderTargetKey key, uint64_t clear_value,
++                                              bool through_transfer_view) const;
++  void MaybeLogResolvePerfStats(const char* last_fallback_reason = nullptr);
+ 
+   // Writes contents of host render targets within rectangles from
+   // ResolveInfo::GetCopyEdramTileSpan to edram_buffer_.
+@@ -856,6 +883,15 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+   VkPipelineLayout direct_resolve_pipeline_layout_depth_ = VK_NULL_HANDLE;
+   std::unordered_map<DirectResolvePipelineKey, VkPipeline, DirectResolvePipelineKey::Hasher>
+       direct_resolve_pipelines_;
++  VkPipeline direct_resolve_fast32_pipelines_[2][3] = {};
++  bool direct_resolve_fast32_pipelines_attempted_[2][3] = {};
++
++  std::vector<VulkanRenderTarget*> deferred_clear_render_targets_;
++  std::vector<VulkanRenderTarget*> flush_deferred_clear_temp_;
++  uint64_t deferred_clear_stat_deferred_ = 0;
++  uint64_t deferred_clear_stat_pass_entry_flushed_ = 0;
++  uint64_t deferred_clear_stat_standalone_flushed_ = 0;
++  uint64_t deferred_clear_stat_immediate_ = 0;
+ 
+   // Temporary storage for Resolve.
+   std::vector<Transfer> clear_transfers_[2];
+@@ -870,6 +906,8 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+   uint64_t direct_resolve_attempt_count_ = 0;
+   uint64_t direct_resolve_success_count_ = 0;
+   uint64_t direct_resolve_fallback_count_ = 0;
++  uint64_t resolve_perf_last_log_ns_ = 0;
++  const char* direct_resolve_last_fallback_reason_ = "none";
+ 
+   // For pixel (fragment) shader interlock.
+ 
+diff --git a/include/rex/ppc/intrinsics.h b/include/rex/ppc/intrinsics.h
+index 3c2fe09..5eccd72 100644
+--- a/include/rex/ppc/intrinsics.h
++++ b/include/rex/ppc/intrinsics.h
+@@ -19,6 +19,7 @@
+ 
+ #include <simde/x86/avx.h>
+ #include <simde/x86/avx2.h>
++#include <simde/x86/fma.h>
+ #include <simde/x86/sse.h>
+ #include <simde/x86/sse4.1.h>
+ 
+@@ -26,6 +27,7 @@
+ #include <arm_neon.h>
+ #endif
+ 
++#include <rex/math.h>
+ #include <rex/types.h>
+ 
+ namespace rex::ppc {
+diff --git a/resources/templates/codegen/register_cpp.inja b/resources/templates/codegen/register_cpp.inja
+index 0be31c4..ea18b45 100644
+--- a/resources/templates/codegen/register_cpp.inja
++++ b/resources/templates/codegen/register_cpp.inja
+@@ -5,6 +5,17 @@
+ #include "{{ project }}_init.h"
+ #include <rex/system/function_dispatcher.h>
+ 
++namespace {
++struct ReXFuncEntry {
++  uint32_t address;
++  ::PPCFunc* func;
++};
++const ReXFuncEntry kReXFuncEntries[] = {
++{% for fn in functions %}{% if not fn.below_code_base or fn.is_import %}  { {{ fn.address }}, {{ fn.name }} },
++{% endif %}{% endfor %}  { 0u, nullptr }
++};
++}  // namespace
++
+ {% if is_dll %}
+ #ifdef _WIN32
+ #define REX_MODULE_EXPORT __declspec(dllexport)
+@@ -17,8 +28,12 @@ void ReXModule_Register(rex::runtime::IModuleRegistrar* registrar) {
+ {% else %}
+ void {{ project }}_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
+ {% endif %}
+-{% for fn in functions %}{% if not fn.below_code_base or fn.is_import %}  registrar->SetFunction({{ fn.address }}, {{ fn.name }});
+-{% endif %}{% endfor %}}
++  for (const auto& entry : kReXFuncEntries) {
++    if (entry.func) {
++      registrar->SetFunction(entry.address, entry.func);
++    }
++  }
++}
+ 
+ {% if is_dll %}
+ // The runtime uses this baked layout for the dispatch table. It must match the
+diff --git a/src/audio/sdl/sdl_audio_driver.cpp b/src/audio/sdl/sdl_audio_driver.cpp
+index 20a2cd8..8d185dd 100644
+--- a/src/audio/sdl/sdl_audio_driver.cpp
++++ b/src/audio/sdl/sdl_audio_driver.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <cstring>
+ 
+ #include <rex/assert.h>
+@@ -44,8 +45,10 @@ bool SDLAudioDriver::Initialize() {
+   SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, "rexglue");
+ 
+   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+-    REXAPU_ERROR("SDL_InitSubSystem(SDL_INIT_AUDIO) failed: {}", SDL_GetError());
+-    return false;
++    REXAPU_WARN("SDL_InitSubSystem(SDL_INIT_AUDIO) failed: {} - using silent audio fallback",
++                SDL_GetError());
++    StartSilentFallback();
++    return true;
+   }
+   sdl_initialized_ = true;
+ 
+@@ -58,14 +61,20 @@ bool SDLAudioDriver::Initialize() {
+   sdl_stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_spec,
+                                           SDLCallback, this);
+   if (!sdl_stream_) {
+-    REXAPU_ERROR("SDL_OpenAudioDeviceStream() failed: {}", SDL_GetError());
+-    return false;
++    REXAPU_WARN("SDL_OpenAudioDeviceStream() failed: {} - using silent audio fallback",
++                SDL_GetError());
++    StartSilentFallback();
++    return true;
+   }
+ 
+   SDL_AudioDeviceID sdl_device = SDL_GetAudioStreamDevice(sdl_stream_);
+   if (!sdl_device) {
+-    REXAPU_ERROR("SDL_GetAudioStreamDevice() failed: {}", SDL_GetError());
+-    return false;
++    REXAPU_WARN("SDL_GetAudioStreamDevice() failed: {} - using silent audio fallback",
++                SDL_GetError());
++    SDL_DestroyAudioStream(sdl_stream_);
++    sdl_stream_ = nullptr;
++    StartSilentFallback();
++    return true;
+   }
+ 
+   if (!SDL_GetAudioDeviceFormat(sdl_device, &obtained_spec, NULL)) {
+@@ -83,13 +92,19 @@ bool SDLAudioDriver::Initialize() {
+     sdl_stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_spec,
+                                             SDLCallback, this);
+     if (!sdl_stream_) {
+-      REXAPU_ERROR("SDL_OpenAudioDeviceStream() stereo fallback failed: {}", SDL_GetError());
+-      return false;
++      REXAPU_WARN("SDL_OpenAudioDeviceStream() stereo fallback failed: {} - using silent fallback",
++                  SDL_GetError());
++      StartSilentFallback();
++      return true;
+     }
+     sdl_device = SDL_GetAudioStreamDevice(sdl_stream_);
+     if (!sdl_device) {
+-      REXAPU_ERROR("SDL_GetAudioStreamDevice() failed after stereo fallback: {}", SDL_GetError());
+-      return false;
++      REXAPU_WARN("SDL_GetAudioStreamDevice() failed after stereo fallback: {} - using silent fallback",
++                  SDL_GetError());
++      SDL_DestroyAudioStream(sdl_stream_);
++      sdl_stream_ = nullptr;
++      StartSilentFallback();
++      return true;
+     }
+   }
+ 
+@@ -102,8 +117,12 @@ bool SDLAudioDriver::Initialize() {
+               static_cast<uint32_t>(obtained_spec.format), static_cast<int>(sdl_device_channels_));
+ 
+   if (!SDL_ResumeAudioDevice(sdl_device)) {
+-    REXAPU_ERROR("SDL_ResumeAudioDevice() failed: {}", SDL_GetError());
+-    return false;
++    REXAPU_WARN("SDL_ResumeAudioDevice() failed: {} - using silent audio fallback",
++                SDL_GetError());
++    SDL_DestroyAudioStream(sdl_stream_);
++    sdl_stream_ = nullptr;
++    StartSilentFallback();
++    return true;
+   }
+ 
+   return true;
+@@ -138,7 +157,40 @@ void SDLAudioDriver::SubmitFrame(uint32_t frame_ptr) {
+   }
+ }
+ 
++void SDLAudioDriver::StartSilentFallback() {
++  if (silent_running_.exchange(true)) {
++    return;
++  }
++  silent_thread_ = std::thread([this]() {
++    using clock = std::chrono::steady_clock;
++    constexpr auto kFramePeriod = std::chrono::microseconds(5333);
++    auto next_tick = clock::now() + kFramePeriod;
++    while (silent_running_.load(std::memory_order_relaxed)) {
++      std::this_thread::sleep_until(next_tick);
++      next_tick += kFramePeriod;
++      auto now = clock::now();
++      if (now > next_tick + kFramePeriod * 4) {
++        next_tick = now + kFramePeriod;
++      }
++      std::unique_lock<std::mutex> guard(frames_mutex_);
++      if (!frames_queued_.empty()) {
++        auto buffer = frames_queued_.front();
++        frames_queued_.pop();
++        frames_unused_.push(buffer);
++        guard.unlock();
++        if (semaphore_) {
++          semaphore_->Release(1, nullptr);
++        }
++      }
++    }
++  });
++}
++
+ void SDLAudioDriver::Shutdown() {
++  silent_running_.store(false, std::memory_order_relaxed);
++  if (silent_thread_.joinable()) {
++    silent_thread_.join();
++  }
+   if (sdl_stream_) {
+     SDL_DestroyAudioStream(sdl_stream_);
+     sdl_stream_ = nullptr;
+diff --git a/src/codegen/builders/context.cpp b/src/codegen/builders/context.cpp
+index f78e0d8..5ab84c6 100644
+--- a/src/codegen/builders/context.cpp
++++ b/src/codegen/builders/context.cpp
+@@ -281,7 +281,7 @@ void BuilderContext::emit_conditional_branch(bool not_, std::string_view cond) {
+ 
+   // Use classifyTarget for consistent branch classification
+   // false = branch instruction (not a call), so own-base means loop back
+-  auto kind = graph().classifyTarget(target, base, false);
++  auto kind = graph().classifyTarget(target, fn.base(), false);
+ 
+   switch (kind) {
+     case TargetKind::InternalLabel:
+diff --git a/src/codegen/builders/control_flow.cpp b/src/codegen/builders/control_flow.cpp
+index 26957fc..9d45398 100644
+--- a/src/codegen/builders/control_flow.cpp
++++ b/src/codegen/builders/control_flow.cpp
+@@ -29,7 +29,7 @@ bool build_b(BuilderContext& ctx) {
+ 
+   // Use graph to classify the target - handles thunks that branch to nearby functions
+   // false = branch instruction (not a call), so own-base means loop back
+-  auto kind = ctx.graph().classifyTarget(target, ctx.base, false);
++  auto kind = ctx.graph().classifyTarget(target, ctx.fn.base(), false);
+ 
+   switch (kind) {
+     case TargetKind::InternalLabel:
+@@ -67,7 +67,7 @@ bool build_bl(BuilderContext& ctx) {
+ 
+   // Use graph to classify the target
+   // true = call instruction, so own-base means recursive call (not loop back)
+-  auto kind = ctx.graph().classifyTarget(target, ctx.base, true);
++  auto kind = ctx.graph().classifyTarget(target, ctx.fn.base(), true);
+ 
+   switch (kind) {
+     case TargetKind::InternalLabel:
+@@ -138,7 +138,7 @@ bool build_bctr(BuilderContext& ctx) {
+         continue;
+       }
+ 
+-      auto kind = ctx.graph().classifyTarget(label, ctx.base, false);
++      auto kind = ctx.graph().classifyTarget(label, ctx.fn.base(), false);
+       switch (kind) {
+         case TargetKind::InternalLabel:
+           ctx.println("\t\tgoto loc_{:X};", label);
+diff --git a/src/codegen/builders/vector.cpp b/src/codegen/builders/vector.cpp
+index 2e0070a..5dd4f56 100644
+--- a/src/codegen/builders/vector.cpp
++++ b/src/codegen/builders/vector.cpp
+@@ -93,21 +93,20 @@ bool build_vmulfp128(BuilderContext& ctx) {
+ bool build_vmaddfp(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(true);
+   ctx.println(
+-      "\tsimde_mm_store_ps({}.f32, simde_mm_add_ps(simde_mm_mul_ps(simde_mm_load_ps({}.f32), "
+-      "simde_mm_load_ps({}.f32)), simde_mm_load_ps({}.f32)));",
++      "\tsimde_mm_store_ps({}.f32, simde_mm_fmadd_ps("
++      "simde_mm_load_ps({}.f32), simde_mm_load_ps({}.f32), "
++      "simde_mm_load_ps({}.f32)));",
+       ctx.v(ctx.insn.operands[0]), ctx.v(ctx.insn.operands[1]), ctx.v(ctx.insn.operands[2]),
+       ctx.v(ctx.insn.operands[3]));
+   return true;
+ }
+ 
+ bool build_vnmsubfp(BuilderContext& ctx) {
+-  // vnmsubfp: vD = -(vA * vB - vC) - negation done by XOR with sign bit (0x80000000)
+   ctx.emit_set_flush_mode(true);
+   ctx.println(
+-      "\tsimde_mm_store_ps({}.f32, "
+-      "simde_mm_xor_ps(simde_mm_sub_ps(simde_mm_mul_ps(simde_mm_load_ps({}.f32), "
+-      "simde_mm_load_ps({}.f32)), simde_mm_load_ps({}.f32)), "
+-      "simde_mm_castsi128_ps(simde_mm_set1_epi32(int(0x80000000)))));",
++      "\tsimde_mm_store_ps({}.f32, simde_mm_fnmadd_ps("
++      "simde_mm_load_ps({}.f32), simde_mm_load_ps({}.f32), "
++      "simde_mm_load_ps({}.f32)));",
+       ctx.v(ctx.insn.operands[0]), ctx.v(ctx.insn.operands[1]), ctx.v(ctx.insn.operands[2]),
+       ctx.v(ctx.insn.operands[3]));
+   return true;
+@@ -1324,30 +1323,20 @@ bool build_vpkd3d128(BuilderContext& ctx) {
+ 
+     case 5:  // float16_4
+     {
+-      // Pack 4 elements into 64 bits (4 x 16-bit floats)
+-      // Guest element 0 goes to highest 16-bit position, element 3 to lowest
+-      // Output u16 index = (3-i) + 2*shift for element i
+-      if (ctx.insn.operands[3] != 2 || ctx.insn.operands[4] > 2)
+-        REXCODEGEN_WARN("Unexpected float16_4 pack instruction at {:X}", ctx.base);
++      uint32_t mask = ctx.insn.operands[3];
++      uint32_t shift = ctx.insn.operands[4];
++      if ((shift != 0 && shift != 2) || (mask != 2 && mask != 3)) {
++        REXCODEGEN_WARN("Unexpected float16_4 pack instruction at {:X} (mask={}, shift={})",
++                        ctx.base, mask, shift);
++        ctx.println("\t__builtin_debugtrap();");
++        return true;
++      }
+ 
+       for (size_t i = 0; i < 4; i++) {
+-        size_t srcIdx = 3 - i;  // Guest element i is at host array index 3-i
+-        size_t dstIdx = (3 - i) + (2 * ctx.insn.operands[4]);  // Output also reversed
+-        ctx.println("\t{}.u32 = ({}.u32[{}]&0x7FFFFFFF);", ctx.temp(), ctx.v(ctx.insn.operands[1]),
+-                    srcIdx);
+-        ctx.println(
+-            "\t{0}.u8[0] = ({1}.f32 != {1}.f32) || ({1}.f32 > 65504.0f) ? 0xFF : "
+-            "(({2}.u32[{3}]&0x7f800000)>>23);",
+-            ctx.v_temp(), ctx.temp(), ctx.v(ctx.insn.operands[1]), srcIdx);
+-        ctx.println("\t{}.u16 = {}.u8[0] != 0xFF ? (({}.u32[{}]&0x7FE000)>>13) : 0x0;", ctx.temp(),
+-                    ctx.v_temp(), ctx.v(ctx.insn.operands[1]), srcIdx);
+-        ctx.println(
+-            "\t{0}.u16[{1}] = {2}.u8[0] != 0xFF ? ({2}.u8[0] > 0x70 ? "
+-            "((({2}.u8[0]-0x70)<<10)+{3}.u16) : (0x71-{2}.u8[0] > 31 ? 0x0 : "
+-            "((0x400+{3}.u16)>>(0x71-{2}.u8[0])))) : 0x7FFF;",
+-            ctx.v(ctx.insn.operands[0]), dstIdx, ctx.v_temp(), ctx.temp());
+-        ctx.println("\t{}.u16[{}] |= (({}.u32[{}]&0x80000000)>>16);", ctx.v(ctx.insn.operands[0]),
+-                    dstIdx, ctx.v(ctx.insn.operands[1]), srcIdx);
++        size_t srcIdx = 3 - i;
++        size_t dstIdx = (3 - i) + (2 * shift);
++        ctx.println("\t{}.u16[{}] = rex::float_to_xenos_half({}.f32[{}], false, true);",
++                    ctx.v(ctx.insn.operands[0]), dstIdx, ctx.v(ctx.insn.operands[1]), srcIdx);
+       }
+       break;
+     }
+diff --git a/src/codegen/function_graph.cpp b/src/codegen/function_graph.cpp
+index fc918bb..4c2f575 100644
+--- a/src/codegen/function_graph.cpp
++++ b/src/codegen/function_graph.cpp
+@@ -963,6 +963,7 @@ void FunctionGraph::addUnresolvedJumpToFunction(uint32_t entry, uint32_t site, u
+ 
+   // Not resolvable yet - add as unresolved
+   node->addUnresolvedJump(site, target, isCall, conditional);
++  unresolvedJumpWaiters_[target].push_back(entry);
+   REXCODEGEN_TRACE("FunctionGraph: added unresolved {} 0x{:08X}->0x{:08X} to function 0x{:08X}",
+                    isCall ? "call" : "jump", site, target, entry);
+ }
+@@ -1284,9 +1285,15 @@ TargetKind FunctionGraph::classifyTarget(uint32_t target, uint32_t callerAddr,
+ }
+ 
+ void FunctionGraph::notifyFunctionAdded(FunctionNode* newFunction) {
+-  for (auto& [base, node] : functions_) {
+-    if (node.get() != newFunction && node->isPending()) {
+-      node->tryResolveAgainst(newFunction);
++  auto it = unresolvedJumpWaiters_.find(newFunction->base());
++  if (it == unresolvedJumpWaiters_.end()) {
++    return;
++  }
++  auto waiters = std::move(it->second);
++  unresolvedJumpWaiters_.erase(it);
++  for (uint32_t waiterEntry : waiters) {
++    if (auto* waiter = getFunction(waiterEntry); waiter && waiter->isPending()) {
++      waiter->tryResolveAgainst(newFunction);
+     }
+   }
+ }
+diff --git a/src/codegen/phase_gapfill.cpp b/src/codegen/phase_gapfill.cpp
+index f3da777..cf3fddc 100644
+--- a/src/codegen/phase_gapfill.cpp
++++ b/src/codegen/phase_gapfill.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include "ppc/instruction.h"
+ 
++#include <algorithm>
+ #include <unordered_set>
+ 
+ #include <rex/codegen/phases.h>
+@@ -178,37 +179,44 @@ void gapFillCodeRegions(CodegenContext& ctx) {
+ 
+ void cleanupAbsorbedGapFills(CodegenContext& ctx) {
+   auto& graph = ctx.graph;
+-  std::vector<uint32_t> toRemove;
+-
++  std::vector<uint32_t> gapAddrs;
+   for (const auto& [addr, node] : graph.functions()) {
+-    if (node->authority() != FunctionAuthority::GAP_FILL)
+-      continue;
+-
+-    for (const auto& [otherAddr, otherNode] : graph.functions()) {
+-      if (otherAddr == addr)
++    if (node->authority() == FunctionAuthority::GAP_FILL) {
++      gapAddrs.push_back(addr);
++    }
++  }
++  if (gapAddrs.empty()) {
++    return;
++  }
++  std::sort(gapAddrs.begin(), gapAddrs.end());
++
++  std::unordered_set<uint32_t> toRemoveSet;
++  for (const auto& [otherAddr, otherNode] : graph.functions()) {
++    uint32_t lo = otherNode->base();
++    uint32_t hi = otherNode->end();
++    auto it = std::lower_bound(gapAddrs.begin(), gapAddrs.end(), lo);
++    for (; it != gapAddrs.end() && *it < hi; ++it) {
++      uint32_t addr = *it;
++      if (otherAddr == addr || toRemoveSet.contains(addr))
+         continue;
+       if (!otherNode->containsAddress(addr))
+         continue;
+ 
+       // This GAP_FILL is inside another function's blocks
+       if (otherNode->authority() != FunctionAuthority::GAP_FILL) {
+-        // Absorbed by higher authority - remove
+-        toRemove.push_back(addr);
+-        break;
++        toRemoveSet.insert(addr);
+       } else if (otherAddr < addr) {
+-        // Both GAP_FILL, other has lower address - it survives
+-        toRemove.push_back(addr);
+-        break;
++        toRemoveSet.insert(addr);
+       }
+     }
+   }
+ 
+-  for (uint32_t addr : toRemove) {
++  for (uint32_t addr : toRemoveSet) {
+     graph.removeFunction(addr);
+   }
+ 
+-  if (!toRemove.empty()) {
+-    REXCODEGEN_TRACE("Analyze: removed {} absorbed GAP_FILL functions", toRemove.size());
++  if (!toRemoveSet.empty()) {
++    REXCODEGEN_TRACE("Analyze: removed {} absorbed GAP_FILL functions", toRemoveSet.size());
+   }
+ }
+ 
+diff --git a/src/core/exception_handler_posix.cpp b/src/core/exception_handler_posix.cpp
+index 8b1c76a..9954bdf 100644
+--- a/src/core/exception_handler_posix.cpp
++++ b/src/core/exception_handler_posix.cpp
+@@ -31,6 +31,14 @@
+ 
+ #include <ucontext.h>
+ 
++#if REX_PLATFORM_ANDROID
++#include <android/log.h>
++#include <cstdio>
++#include <cstdlib>
++#include <fcntl.h>
++#include <unistd.h>
++#endif
++
+ namespace rex::arch {
+ 
+ bool signal_handlers_installed_ = false;
+@@ -409,7 +417,6 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
+           modified_v_registers_remaining &= ~(UINT32_C(1) << modified_register_index);
+           std::memcpy(&mcontext_fpsimd->vregs[modified_register_index],
+                       &thread_context.v[modified_register_index], sizeof(vec128_t));
+-          mcontext.regs[modified_register_index] = thread_context.x[modified_register_index];
+         }
+       }
+ #endif  // REX_PLATFORM_MAC
+@@ -417,6 +424,55 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
+       return;
+     }
+   }
++#if REX_PLATFORM_ANDROID
++  {
++    const char* sig_name = (signal_number == SIGSEGV) ? "SIGSEGV"
++                         : (signal_number == SIGILL)  ? "SIGILL"
++                         : (signal_number == SIGBUS)  ? "SIGBUS"
++                                                      : "SIGNAL";
++    uint64_t fault_addr = signal_info ? reinterpret_cast<uint64_t>(signal_info->si_addr) : 0;
++    uint64_t pc = 0, lr = 0, sp = 0, esr = 0;
++#if REX_ARCH_ARM64
++    pc = static_cast<uint64_t>(mcontext.pc);
++    lr = static_cast<uint64_t>(mcontext.regs[30]);
++    sp = static_cast<uint64_t>(mcontext.sp);
++    if (mcontext_esr) esr = static_cast<uint64_t>(mcontext_esr->esr);
++#endif
++    char buf[256];
++    int len = std::snprintf(
++        buf, sizeof(buf),
++        "%s code=%d addr=0x%llx pc=0x%llx lr=0x%llx sp=0x%llx esr=0x%llx\n",
++        sig_name, signal_info ? signal_info->si_code : 0,
++        static_cast<unsigned long long>(fault_addr),
++        static_cast<unsigned long long>(pc),
++        static_cast<unsigned long long>(lr),
++        static_cast<unsigned long long>(sp),
++        static_cast<unsigned long long>(esr));
++    if (len > 0) {
++      __android_log_print(ANDROID_LOG_FATAL, "REXCRASH", "%s", buf);
++      if (const char* path = std::getenv("REX_CRASH_LOG"); path && *path) {
++        int fd = ::open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
++        if (fd >= 0) {
++          size_t to_write = static_cast<size_t>(len) < sizeof(buf) ? static_cast<size_t>(len) : sizeof(buf) - 1;
++          (void)::write(fd, buf, to_write);
++          ::close(fd);
++        }
++      }
++    }
++    struct sigaction* orig = nullptr;
++    if (signal_number == SIGSEGV) orig = &original_sigsegv_handler_;
++    else if (signal_number == SIGILL) orig = &original_sigill_handler_;
++    if (orig && (orig->sa_flags & SA_SIGINFO) && orig->sa_sigaction) {
++      orig->sa_sigaction(signal_number, signal_info, signal_context);
++      return;
++    } else if (orig && orig->sa_handler != SIG_DFL && orig->sa_handler != SIG_IGN) {
++      orig->sa_handler(signal_number);
++      return;
++    }
++    signal(signal_number, SIG_DFL);
++    raise(signal_number);
++  }
++#endif
+ }
+ 
+ void ExceptionHandler::Install(Handler fn, void* data) {
+diff --git a/src/core/memory_posix.cpp b/src/core/memory_posix.cpp
+index f77ba57..b974491 100644
+--- a/src/core/memory_posix.cpp
++++ b/src/core/memory_posix.cpp
+@@ -48,8 +48,14 @@
+ #if REX_PLATFORM_ANDROID
+ #include <string.h>
+ 
++#include <android/log.h>
+ #include <dlfcn.h>
++#include <linux/memfd.h>
+ #include <sys/ioctl.h>
++#include <sys/syscall.h>
++#ifndef __NR_memfd_create
++#define __NR_memfd_create 279  // aarch64 syscall number
++#endif
+ 
+ #include <linux/ashmem.h>
+ 
+@@ -127,9 +133,17 @@ uint32_t ToPosixProtectFlags(PageAccess access) {
+     case PageAccess::kReadWrite:
+       return PROT_READ | PROT_WRITE;
+     case PageAccess::kExecuteReadOnly:
++#if REX_PLATFORM_ANDROID
++      return PROT_READ;
++#else
+       return PROT_READ | PROT_EXEC;
++#endif
+     case PageAccess::kExecuteReadWrite:
++#if REX_PLATFORM_ANDROID
++      return PROT_READ | PROT_WRITE;
++#else
+       return PROT_READ | PROT_WRITE | PROT_EXEC;
++#endif
+     default:
+       assert_unhandled_case(access);
+       return PROT_NONE;
+@@ -435,8 +449,34 @@ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path, siz
+   // TODO(Triang3l): Check if memfd can be used instead on API 30+.
+   if (android_ASharedMemory_create_) {
+     int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
+-    return sharedmem_fd >= 0 ? static_cast<FileMappingHandle>(sharedmem_fd)
+-                             : kFileMappingHandleInvalid;
++    if (sharedmem_fd >= 0) {
++      __android_log_print(ANDROID_LOG_INFO, "REXMEM",
++                          "guest mapping: ASharedMemory (%zu bytes)", length);
++      return static_cast<FileMappingHandle>(sharedmem_fd);
++    }
++    __android_log_print(ANDROID_LOG_WARN, "REXMEM",
++                        "ASharedMemory_create(%zu) failed: %s", length, strerror(errno));
++  } else {
++    __android_log_print(ANDROID_LOG_WARN, "REXMEM",
++                        "ASharedMemory unavailable (AndroidInitialize not run?)");
++  }
++  // memfd (Linux 3.17+) fallback: ashmem refuses ~4.5 GiB mappings on some Android
++  // devices; sparse memfd allows reserving the guest address space reliably.
++  {
++    int memfd = static_cast<int>(syscall(__NR_memfd_create, path.filename().c_str(), 0u));
++    if (memfd >= 0) {
++      if (ftruncate64(memfd, static_cast<off_t>(length)) == 0) {
++        __android_log_print(ANDROID_LOG_INFO, "REXMEM",
++                            "guest mapping: memfd (%zu bytes)", length);
++        return static_cast<FileMappingHandle>(memfd);
++      }
++      __android_log_print(ANDROID_LOG_WARN, "REXMEM",
++                          "memfd ftruncate64(%zu) failed: %s", length, strerror(errno));
++      close(memfd);
++    } else {
++      __android_log_print(ANDROID_LOG_WARN, "REXMEM",
++                          "memfd_create failed: %s", strerror(errno));
++    }
+   }
+ 
+   // Use /dev/ashmem on API versions below 26, which added ASharedMemory.
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+index e23e25d..5692bc2 100644
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -841,8 +841,12 @@ class PosixCondition<Thread> : public PosixConditionBase {
+       }
+     }
+ #if REX_PLATFORM_ANDROID
+-    if (sched_setaffinity(pthread_gettid_np(thread_), sizeof(cpu_set_t), &cpu_set) != 0) {
+-      assert_always();
++    if (state_ == State::kFinished) {
++      return;
++    }
++    pid_t tid = android_tid_.load(std::memory_order_acquire);
++    if (tid > 0) {
++      sched_setaffinity(tid, sizeof(cpu_set_t), &cpu_set);
+     }
+ #else
+     if (pthread_setaffinity_np(thread_, sizeof(cpu_set_t), &cpu_set) != 0) {
+@@ -909,13 +913,23 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     sigval value{};
+     value.sival_ptr = this;
+ #if REX_PLATFORM_ANDROID
+-    int result = sigqueue(pthread_gettid_np(thread_),
+-                          GetSystemSignal(SignalType::kThreadUserCallback), value);
++    pid_t tid = 0;
++    {
++      std::unique_lock<std::mutex> lock(state_mutex_);
++      if (state_ == State::kFinished) {
++        return;
++      }
++      tid = android_tid_.load(std::memory_order_acquire);
++    }
++    if (tid <= 0) {
++      return;
++    }
++    int result = sigqueue(tid, GetSystemSignal(SignalType::kThreadUserCallback), value);
+ #else
+     int result = pthread_sigqueue(thread_, GetSystemSignal(SignalType::kThreadUserCallback), value);
+ #endif
+ #endif
+-    if (result != 0) {
++    if (result != 0 && result != ESRCH) {
+       REXSYS_WARN("QueueUserCallback: signal delivery failed ({})", result);
+     }
+   }
+@@ -1078,6 +1092,7 @@ class PosixCondition<Thread> : public PosixConditionBase {
+   std::deque<std::function<void()>> user_callbacks_;
+   std::atomic<bool> has_pending_user_callbacks_{false};
+ #if REX_PLATFORM_ANDROID
++  std::atomic<pid_t> android_tid_{0};
+   // Name accessible via name() on Android before API 26 which added
+   // pthread_getname_np.
+   mutable std::mutex android_pre_api_26_name_mutex_;
+@@ -1454,6 +1469,10 @@ void* PosixCondition<Thread>::ThreadStartRoutine(void* parameter) {
+   {
+     std::unique_lock<std::mutex> lock(thread->handle_.state_mutex_);
+     thread->handle_.state_ = create_suspended ? State::kSuspended : State::kRunning;
++#if REX_PLATFORM_ANDROID
++    thread->handle_.android_tid_.store(static_cast<pid_t>(syscall(SYS_gettid)),
++                                       std::memory_order_release);
++#endif
+     // Arm the suspend counter in the SAME critical section that publishes the
+     // started state. Resume() only waits for state_ != kUninitialized, so if it
+     // observed the state published here while suspend_count_ was still 0 it
+@@ -1475,6 +1494,9 @@ void* PosixCondition<Thread>::ThreadStartRoutine(void* parameter) {
+ 
+   {
+     std::unique_lock<std::mutex> lock(thread->handle_.state_mutex_);
++#if REX_PLATFORM_ANDROID
++    thread->handle_.android_tid_.store(0, std::memory_order_release);
++#endif
+     thread->handle_.state_ = State::kFinished;
+   }
+ 
+diff --git a/src/graphics/graphics_system.cpp b/src/graphics/graphics_system.cpp
+index 8f2fcb0..120f1ed 100644
+--- a/src/graphics/graphics_system.cpp
++++ b/src/graphics/graphics_system.cpp
+@@ -162,6 +162,9 @@ X_STATUS GraphicsSystem::SetupGuestGpu(runtime::FunctionDispatcher* function_dis
+           uint64_t current_time = chrono::Clock::QueryGuestTickCount();
+           uint64_t interval_ticks =
+               REXCVAR_GET(vsync) ? vsync_interval_ticks : no_vsync_interval_ticks;
++          if (current_time - last_frame_time > interval_ticks * 4) {
++            last_frame_time = current_time - interval_ticks;
++          }
+           while (current_time - last_frame_time >= interval_ticks) {
+             MarkVblank();
+             last_frame_time += interval_ticks;
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+index 6a56ec2..a80a9e8 100644
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -69,6 +69,16 @@ REXCVAR_DEFINE_BOOL(vulkan_dynamic_rendering, true, "GPU/Vulkan",
+                     "device (falls back to render passes otherwise)")
+     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+ 
++REXCVAR_DEFINE_BOOL(vulkan_skip_inert_no_pixel_draws, false, "GPU/Vulkan",
++                    "Skip Vulkan no-pixel-shader draws that have no color, depth, stencil or "
++                    "occlusion side effects")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
++
++REXCVAR_DEFINE_BOOL(vulkan_reuse_unchanged_draw_bindings, false, "GPU/Vulkan",
++                    "Skip redundant per-draw sampler cache walks when shaders and sampler "
++                    "parameters match the previous draw in the same submission")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
++
+ namespace rex::graphics::vulkan {
+ 
+ namespace {
+@@ -3772,8 +3782,38 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+     // vertex shader types), the bindings will stay the same.
+     // TODO(Triang3l): Sampler caching and reuse for adjacent draws within one
+     // submission.
++    bool draw_samplers_reused = false;
++    if (!i && REXCVAR_GET(vulkan_reuse_unchanged_draw_bindings) && draw_binding_state_valid_ &&
++        draw_binding_submission_ == GetCurrentSubmission() &&
++        draw_binding_vertex_shader_ == vertex_shader &&
++        draw_binding_pixel_shader_ == pixel_shader) {
++      draw_samplers_reused = true;
++      for (uint32_t j = 0; draw_samplers_reused && j < 2; ++j) {
++        const std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>>&
++            shader_samplers = j ? current_samplers_pixel_ : current_samplers_vertex_;
++        const VulkanShader* shader = j ? pixel_shader : vertex_shader;
++        if (!shader) {
++          draw_samplers_reused = shader_samplers.empty();
++          continue;
++        }
++        const std::vector<VulkanShader::SamplerBinding>& shader_sampler_bindings =
++            shader->GetSamplerBindingsAfterTranslation();
++        if (shader_samplers.size() != shader_sampler_bindings.size()) {
++          draw_samplers_reused = false;
++          break;
++        }
++        for (size_t k = 0; k < shader_sampler_bindings.size(); ++k) {
++          if (shader_samplers[k].second == VK_NULL_HANDLE ||
++              shader_samplers[k].first !=
++                  texture_cache_->GetSamplerParameters(shader_sampler_bindings[k])) {
++            draw_samplers_reused = false;
++            break;
++          }
++        }
++      }
++    }
+     uint32_t samplers_overflowed_count = 0;
+-    for (uint32_t j = 0; j < 2; ++j) {
++    for (uint32_t j = 0; !draw_samplers_reused && j < 2; ++j) {
+       std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>>& shader_samplers =
+           j ? current_samplers_pixel_ : current_samplers_vertex_;
+       if (!i) {
+@@ -3832,9 +3872,19 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+     CheckSubmissionFenceAndDeviceLoss(sampler_overflow_await_submission);
+   }
+ 
++  draw_binding_state_valid_ = true;
++  draw_binding_submission_ = GetCurrentSubmission();
++  draw_binding_vertex_shader_ = vertex_shader;
++  draw_binding_pixel_shader_ = pixel_shader;
++
+   uint32_t normalized_color_mask =
+       pixel_shader ? draw_util::GetNormalizedColorMask(regs, pixel_shader->writes_color_targets())
+                    : 0;
++  if (REXCVAR_GET(vulkan_skip_inert_no_pixel_draws) && pixel_shader == nullptr &&
++      normalized_color_mask == 0 && !normalized_depth_control.z_enable &&
++      !normalized_depth_control.stencil_enable && !active_occlusion_query_.valid) {
++    return true;
++  }
+ 
+   // Update the textures before most other work in the submission because
+   // samplers depend on this (and in case of sampler overflow in a submission,
+diff --git a/src/graphics/vulkan/render_target_cache.cpp b/src/graphics/vulkan/render_target_cache.cpp
+index 0298f06..ca44f2a 100644
+--- a/src/graphics/vulkan/render_target_cache.cpp
++++ b/src/graphics/vulkan/render_target_cache.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstring>
+@@ -36,11 +37,25 @@
+ #include <rex/logging.h>
+ #include <rex/math.h>
+ #include <rex/ui/vulkan/util.h>
++#include <rex/platform.h>
++#if REX_PLATFORM_ANDROID
++#include <android/log.h>
++#endif
+ 
+ REXCVAR_DEFINE_STRING(render_target_path_vulkan, "", "GPU/Vulkan",
+                       "Vulkan render target implementation path")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ 
++REXCVAR_DEFINE_BOOL(vulkan_direct_resolve_fast32, false, "GPU/Vulkan",
++                    "Resolve 32bpp color/D24S8 depth render targets with a single compute "
++                    "dispatch reading the host render target directly (requires direct_host_resolve)")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
++
++REXCVAR_DEFINE_BOOL(vulkan_deferred_resolve_clears, false, "GPU/Vulkan",
++                    "Defer resolve clears and replay them inside the next render pass binding "
++                    "the render target instead of opening a dedicated clear render pass")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
++
+ // DEFINE_string(
+ //     render_target_path_vulkan, "",
+ //     "Render target emulation path to use on Vulkan.\n"
+@@ -978,6 +993,7 @@ void VulkanRenderTargetCache::Shutdown(bool from_destructor) {
+   // may happen if shutting down the VulkanRenderTargetCache by destroying it,
+   // so ShutdownCommon is called by the RenderTargetCache destructor, when it's
+   // already too late.
++  deferred_clear_render_targets_.clear();
+   DestroyAllRenderTargets(true);
+ 
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device,
+@@ -1011,6 +1027,13 @@ void VulkanRenderTargetCache::Shutdown(bool from_destructor) {
+     }
+   }
+   direct_resolve_pipelines_.clear();
++  for (size_t i = 0; i < 2; ++i) {
++    for (size_t j = 0; j < 3; ++j) {
++      ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device,
++                                             direct_resolve_fast32_pipelines_[i][j]);
++      direct_resolve_fast32_pipelines_attempted_[i][j] = false;
++    }
++  }
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipelineLayout, device,
+                                          direct_resolve_pipeline_layout_depth_);
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipelineLayout, device,
+@@ -1109,6 +1132,7 @@ void VulkanRenderTargetCache::ClearCache() {
+   }
+   render_passes_.clear();
+ 
++  deferred_clear_render_targets_.clear();
+   RenderTargetCache::ClearCache();
+ }
+ 
+@@ -1165,12 +1189,15 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+       bool direct_resolved = false;
+       if (GetPath() == Path::kHostRenderTargets) {
+         if (REXCVAR_GET(direct_host_resolve)) {
+-          direct_resolved =
+-              TryResolveCopyDirectly(resolve_info, copy_shader, draw_resolution_scaled);
++          direct_resolved = TryResolveCopyDirectly(resolve_info, copy_shader,
++                                                   draw_resolution_scaled, shared_memory,
++                                                   copy_shader_constants);
+           if (direct_resolved) {
+             ++direct_resolve_success_count_;
++            MaybeLogResolvePerfStats();
+           } else {
+             ++direct_resolve_fallback_count_;
++            MaybeLogResolvePerfStats();
+           }
+         }
+         if (!direct_resolved) {
+@@ -1188,6 +1215,14 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+         }
+       }
+ 
++      if (direct_resolved) {
++        texture_cache.MarkRangeAsResolved(resolve_info.copy_dest_extent_start,
++                                          resolve_info.copy_dest_extent_length);
++        written_address_out = resolve_info.copy_dest_extent_start;
++        written_length_out = resolve_info.copy_dest_extent_length;
++        copied = true;
++      } else {
++
+       uint32_t copy_dest_range_unscaled = resolve_info.copy_dest_extent_start -
+                                           resolve_info.copy_dest_base +
+                                           resolve_info.copy_dest_extent_length;
+@@ -1293,6 +1328,7 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+           copied = true;
+         }
+       }
++      }
+     }
+   } else {
+     copied = true;
+@@ -1316,8 +1352,21 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+           clear_values[0] = resolve_info.rb_depth_clear;
+           clear_values[1] =
+               resolve_info.rb_color_clear | (uint64_t(resolve_info.rb_color_clear_lo) << 32);
+-          PerformTransfersAndResolveClears(2, clear_render_targets, clear_transfers_, clear_values,
+-                                           &clear_rectangle);
++          if (REXCVAR_GET(vulkan_deferred_resolve_clears) && clear_transfers_[0].empty() &&
++              clear_transfers_[1].empty()) {
++            for (uint32_t i = 0; i < 2; ++i) {
++              if (clear_render_targets[i]) {
++                DeferResolveClear(*static_cast<VulkanRenderTarget*>(clear_render_targets[i]),
++                                  clear_rectangle, clear_values[i]);
++              }
++            }
++            command_processor_.EndRenderPass();
++          } else if (clear_render_targets[0] || clear_render_targets[1]) {
++            deferred_clear_stat_immediate_ += uint32_t(clear_render_targets[0] != nullptr) +
++                                              uint32_t(clear_render_targets[1] != nullptr);
++            PerformTransfersAndResolveClears(2, clear_render_targets, clear_transfers_,
++                                             clear_values, &clear_rectangle);
++          }
+         }
+         cleared = true;
+       } break;
+@@ -4574,6 +4623,29 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
+     resolve_clear_rect.layerCount = 1;
+   }
+ 
++  if (!deferred_clear_render_targets_.empty()) {
++    for (uint32_t i = 0; i < render_target_count; ++i) {
++      RenderTarget* dest_rt = render_targets[i];
++      if (!dest_rt) {
++        continue;
++      }
++      const std::vector<Transfer>& dest_transfers = render_target_transfers[i];
++      if (!resolve_clear_needed && dest_transfers.empty()) {
++        continue;
++      }
++      FlushDeferredResolveClears(*static_cast<VulkanRenderTarget*>(dest_rt));
++      for (const Transfer& transfer : dest_transfers) {
++        if (transfer.source) {
++          FlushDeferredResolveClears(*static_cast<VulkanRenderTarget*>(transfer.source));
++        }
++        if (transfer.host_depth_source) {
++          FlushDeferredResolveClears(
++              *static_cast<VulkanRenderTarget*>(transfer.host_depth_source));
++        }
++      }
++    }
++  }
++
+   // Do host depth storing for the depth destination (assuming there can be only
+   // one depth destination) where depth destination == host depth source.
+   bool host_depth_store_set_up = false;
+@@ -5971,57 +6043,808 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
+   return pipeline;
+ }
+ 
+-bool VulkanRenderTargetCache::TryResolveCopyDirectly(const draw_util::ResolveInfo& resolve_info,
+-                                                     draw_util::ResolveCopyShaderIndex copy_shader,
+-                                                     bool draw_resolution_scaled) {
++namespace {
++const char kDirectResolveFast32ShaderSource[] = R"(#version 450
++#extension GL_EXT_samplerless_texture_functions : require
++layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
++layout(push_constant) uniform XePushConstants {
++  uint edram_info;
++  uint coordinate_info;
++  uint dest_info;
++  uint dest_coordinate_info;
++  uint dest_base;
++  uint source_base_tiles;
++  uint source_pitch_tiles;
++  uint dispatch_first_tile;
++  uint height_pixels;
++  uint source_format_case;
++} xe;
++layout(set = 0, binding = 0) writeonly buffer XeResolveDest { uint xe_resolve_dest[]; };
++#if XE_SOURCE_MSAA_SAMPLES > 1
++layout(set = 1, binding = 0) uniform texture2DMS xe_resolve_source;
++#else
++layout(set = 1, binding = 0) uniform texture2D xe_resolve_source;
++#endif
++
++int XeTiledOffset32bpp(int x, int y, int pitch) {
++  int macro_part = ((x >> 5) + (y >> 5) * (pitch >> 5)) << 9;
++  int micro_part = ((x & 7) + ((y & 0xE) << 2)) << 2;
++  int offset_part = macro_part + ((micro_part & ~0xF) << 1) + (micro_part & 0xF) + ((y & 1) << 4);
++  return ((offset_part & ~0x1FF) << 3) + ((y & 16) << 7) + ((offset_part & 0x1C0) << 2) +
++         (((((y & 8) >> 2) + (x >> 3)) & 3) << 6) + (offset_part & 0x3F);
++}
++
++void main() {
++  uint sx = gl_GlobalInvocationID.x;
++  uint sy = gl_GlobalInvocationID.y;
++  uint region_pitch_tiles = xe.edram_info & 1023u;
++  uint region_base_tiles = (xe.edram_info >> 13u) & 2047u;
++  uint global_tile = xe.dispatch_first_tile + (sy >> 4u) * region_pitch_tiles + sx / 80u;
++  uint intratile_x = sx % 80u;
++  uint intratile_y = sy & 15u;
++  uint region_tile = global_tile - region_base_tiles;
++  uvec2 region_pixel = uvec2((region_tile % region_pitch_tiles) * 80u + intratile_x,
++                             (region_tile / region_pitch_tiles) * 16u + intratile_y);
++  ivec2 dest_pixel =
++      ivec2(region_pixel) - ivec2(int((xe.coordinate_info & 15u) << 3u),
++                                  int(((xe.coordinate_info >> 4u) & 1u) << 3u));
++  uint width_pixels = ((xe.coordinate_info >> 5u) & 2047u) << 3u;
++  if (dest_pixel.x < 0 || dest_pixel.y < 0 || uint(dest_pixel.x) >= width_pixels ||
++      uint(dest_pixel.y) >= xe.height_pixels) {
++    return;
++  }
++  uint rt_tile = global_tile - xe.source_base_tiles;
++  ivec2 rt_pixel = ivec2(int((rt_tile % xe.source_pitch_tiles) * 80u + intratile_x),
++                         int((rt_tile / xe.source_pitch_tiles) * 16u + intratile_y));
++#if XE_SOURCE_MSAA_SAMPLES == 4
++  // 4x MSAA owners: samples interleave 2x2 per pixel, host sample index is
++  // (x & 1) | ((y & 1) << 1).
++  vec4 source_color =
++      texelFetch(xe_resolve_source, ivec2(rt_pixel.x >> 1, rt_pixel.y >> 1),
++                 int((uint(rt_pixel.x) & 1u) | ((uint(rt_pixel.y) & 1u) << 1u)));
++#elif XE_SOURCE_MSAA_SAMPLES == 2
++  // EDRAM sample rows of a native 2x MSAA owner interleave the two samples
++  // vertically; guest vertical sample 0 is host sample 1 and vice versa.
++  vec4 source_color = texelFetch(xe_resolve_source, ivec2(rt_pixel.x, rt_pixel.y >> 1),
++                                 int((uint(rt_pixel.y) & 1u) ^ 1u));
++#else
++  vec4 source_color = texelFetch(xe_resolve_source, rt_pixel, 0);
++#endif
++  uint texel;
++  if (xe.source_format_case == 1u) {
++    texel = uint(round(clamp(source_color.r, 0.0, 1.0) * 1023.0)) |
++            (uint(round(clamp(source_color.g, 0.0, 1.0) * 1023.0)) << 10u) |
++            (uint(round(clamp(source_color.b, 0.0, 1.0) * 1023.0)) << 20u) |
++            (uint(round(clamp(source_color.a, 0.0, 1.0) * 3.0)) << 30u);
++  } else {
++    texel = packUnorm4x8(source_color);
++  }
++  if (((xe.dest_info >> 24u) & 1u) != 0u) {
++    // copy_dest_swap: red/blue swap within the guest dword.
++    if (xe.source_format_case == 1u) {
++      texel = (texel & 0xC00FFC00u) | ((texel & 0x3FFu) << 20u) | ((texel >> 20u) & 0x3FFu);
++    } else {
++      texel = (texel & 0xFF00FF00u) | ((texel & 0xFFu) << 16u) | ((texel >> 16u) & 0xFFu);
++    }
++  }
++  uint dest_endian = xe.dest_info & 7u;
++  if (dest_endian == 1u) {
++    texel = ((texel & 0x00FF00FFu) << 8u) | ((texel & 0xFF00FF00u) >> 8u);
++  } else if (dest_endian == 2u) {
++    texel = ((texel & 0x00FF00FFu) << 8u) | ((texel & 0xFF00FF00u) >> 8u);
++    texel = (texel << 16u) | (texel >> 16u);
++  } else if (dest_endian == 3u) {
++    texel = (texel << 16u) | (texel >> 16u);
++  }
++  int dest_pitch = int((xe.dest_coordinate_info & 1023u) << 5u);
++  ivec2 dest_tiled_pixel =
++      dest_pixel + ivec2(int(((xe.dest_coordinate_info >> 20u) & 15u) << 3u),
++                         int(((xe.dest_coordinate_info >> 24u) & 15u) << 3u));
++  uint dest_address = xe.dest_base + uint(XeTiledOffset32bpp(dest_tiled_pixel.x,
++                                                             dest_tiled_pixel.y, dest_pitch));
++  xe_resolve_dest[dest_address >> 2u] = texel;
++}
++)";
++
++// Depth variant of the direct fast 32bpp resolve: packs the guest D24S8 dword
++// from the host depth and stencil views (only valid when the host depth
++// format is a native 24-bit unorm, so the bits match the guest exactly).
++const char kDirectResolveFast32DepthShaderSource[] = R"(#version 450
++#extension GL_EXT_samplerless_texture_functions : require
++layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
++layout(push_constant) uniform XePushConstants {
++  uint edram_info;
++  uint coordinate_info;
++  uint dest_info;
++  uint dest_coordinate_info;
++  uint dest_base;
++  uint source_base_tiles;
++  uint source_pitch_tiles;
++  uint dispatch_first_tile;
++  uint height_pixels;
++  uint source_format_case;
++} xe;
++layout(set = 0, binding = 0) writeonly buffer XeResolveDest { uint xe_resolve_dest[]; };
++#if XE_SOURCE_MSAA_SAMPLES > 1
++layout(set = 1, binding = 0) uniform texture2DMS xe_resolve_source;
++layout(set = 1, binding = 1) uniform utexture2DMS xe_resolve_source_stencil;
++#else
++layout(set = 1, binding = 0) uniform texture2D xe_resolve_source;
++layout(set = 1, binding = 1) uniform utexture2D xe_resolve_source_stencil;
++#endif
++
++int XeTiledOffset32bpp(int x, int y, int pitch) {
++  int macro_part = ((x >> 5) + (y >> 5) * (pitch >> 5)) << 9;
++  int micro_part = ((x & 7) + ((y & 0xE) << 2)) << 2;
++  int offset_part = macro_part + ((micro_part & ~0xF) << 1) + (micro_part & 0xF) + ((y & 1) << 4);
++  return ((offset_part & ~0x1FF) << 3) + ((y & 16) << 7) + ((offset_part & 0x1C0) << 2) +
++         (((((y & 8) >> 2) + (x >> 3)) & 3) << 6) + (offset_part & 0x3F);
++}
++
++void main() {
++  uint sx = gl_GlobalInvocationID.x;
++  uint sy = gl_GlobalInvocationID.y;
++  uint region_pitch_tiles = xe.edram_info & 1023u;
++  uint region_base_tiles = (xe.edram_info >> 13u) & 2047u;
++  uint global_tile = xe.dispatch_first_tile + (sy >> 4u) * region_pitch_tiles + sx / 80u;
++  uint intratile_x = sx % 80u;
++  uint intratile_y = sy & 15u;
++  uint region_tile = global_tile - region_base_tiles;
++  uvec2 region_pixel = uvec2((region_tile % region_pitch_tiles) * 80u + intratile_x,
++                             (region_tile / region_pitch_tiles) * 16u + intratile_y);
++  ivec2 dest_pixel =
++      ivec2(region_pixel) - ivec2(int((xe.coordinate_info & 15u) << 3u),
++                                  int(((xe.coordinate_info >> 4u) & 1u) << 3u));
++  uint width_pixels = ((xe.coordinate_info >> 5u) & 2047u) << 3u;
++  if (dest_pixel.x < 0 || dest_pixel.y < 0 || uint(dest_pixel.x) >= width_pixels ||
++      uint(dest_pixel.y) >= xe.height_pixels) {
++    return;
++  }
++  uint rt_tile = global_tile - xe.source_base_tiles;
++  ivec2 rt_pixel = ivec2(int((rt_tile % xe.source_pitch_tiles) * 80u + intratile_x),
++                         int((rt_tile / xe.source_pitch_tiles) * 16u + intratile_y));
++#if XE_SOURCE_MSAA_SAMPLES == 4
++  ivec2 rt_ms_pixel = ivec2(rt_pixel.x >> 1, rt_pixel.y >> 1);
++  int rt_ms_sample = int((uint(rt_pixel.x) & 1u) | ((uint(rt_pixel.y) & 1u) << 1u));
++  float depth = texelFetch(xe_resolve_source, rt_ms_pixel, rt_ms_sample).r;
++  uint stencil_value = texelFetch(xe_resolve_source_stencil, rt_ms_pixel, rt_ms_sample).r & 0xFFu;
++#elif XE_SOURCE_MSAA_SAMPLES == 2
++  ivec2 rt_ms_pixel = ivec2(rt_pixel.x, rt_pixel.y >> 1);
++  int rt_ms_sample = int((uint(rt_pixel.y) & 1u) ^ 1u);
++  float depth = texelFetch(xe_resolve_source, rt_ms_pixel, rt_ms_sample).r;
++  uint stencil_value = texelFetch(xe_resolve_source_stencil, rt_ms_pixel, rt_ms_sample).r & 0xFFu;
++#else
++  float depth = texelFetch(xe_resolve_source, rt_pixel, 0).r;
++  uint stencil_value = texelFetch(xe_resolve_source_stencil, rt_pixel, 0).r & 0xFFu;
++#endif
++  uint texel = (uint(round(clamp(depth, 0.0, 1.0) * 16777215.0)) << 8u) | stencil_value;
++  uint dest_endian = xe.dest_info & 7u;
++  if (dest_endian == 1u) {
++    texel = ((texel & 0x00FF00FFu) << 8u) | ((texel & 0xFF00FF00u) >> 8u);
++  } else if (dest_endian == 2u) {
++    texel = ((texel & 0x00FF00FFu) << 8u) | ((texel & 0xFF00FF00u) >> 8u);
++    texel = (texel << 16u) | (texel >> 16u);
++  } else if (dest_endian == 3u) {
++    texel = (texel << 16u) | (texel >> 16u);
++  }
++  int dest_pitch = int((xe.dest_coordinate_info & 1023u) << 5u);
++  ivec2 dest_tiled_pixel =
++      dest_pixel + ivec2(int(((xe.dest_coordinate_info >> 20u) & 15u) << 3u),
++                         int(((xe.dest_coordinate_info >> 24u) & 15u) << 3u));
++  uint dest_address = xe.dest_base + uint(XeTiledOffset32bpp(dest_tiled_pixel.x,
++                                                             dest_tiled_pixel.y, dest_pitch));
++  xe_resolve_dest[dest_address >> 2u] = texel;
++}
++)";
++
++}  // namespace
++
++void VulkanRenderTargetCache::MaybeLogResolvePerfStats(const char* last_fallback_reason) {
++  if (last_fallback_reason) {
++    direct_resolve_last_fallback_reason_ = last_fallback_reason;
++  }
++#if REX_PLATFORM_ANDROID
++  const uint64_t now_ns = uint64_t(
++      std::chrono::duration_cast<std::chrono::nanoseconds>(
++          std::chrono::steady_clock::now().time_since_epoch())
++          .count());
++  if (resolve_perf_last_log_ns_ == 0) {
++    resolve_perf_last_log_ns_ = now_ns;
++    return;
++  }
++  if (now_ns - resolve_perf_last_log_ns_ >= 3000000000ULL) {
++    resolve_perf_last_log_ns_ = now_ns;
++    __android_log_print(
++        ANDROID_LOG_INFO, "RexPerf",
++        "RT resolve: attempt=%llu ok=%llu fb=%llu (last_fb=%s) | def_clear: def=%llu pass=%llu standalone=%llu imm=%llu",
++        (unsigned long long)direct_resolve_attempt_count_,
++        (unsigned long long)direct_resolve_success_count_,
++        (unsigned long long)direct_resolve_fallback_count_,
++        direct_resolve_last_fallback_reason_,
++        (unsigned long long)deferred_clear_stat_deferred_,
++        (unsigned long long)deferred_clear_stat_pass_entry_flushed_,
++        (unsigned long long)deferred_clear_stat_standalone_flushed_,
++        (unsigned long long)deferred_clear_stat_immediate_);
++  }
++#endif
++}
++
++VkPipeline VulkanRenderTargetCache::GetDirectResolveFast32Pipeline(
++    bool is_depth, xenos::MsaaSamples source_msaa_samples) {
++  uint32_t msaa_index = uint32_t(source_msaa_samples);
++  if (msaa_index > 2) {
++    return VK_NULL_HANDLE;
++  }
++  VkPipeline& pipeline = direct_resolve_fast32_pipelines_[is_depth ? 1 : 0][msaa_index];
++  bool& attempted = direct_resolve_fast32_pipelines_attempted_[is_depth ? 1 : 0][msaa_index];
++  if (attempted) {
++    return pipeline;
++  }
++  attempted = true;
++  VkPipelineLayout pipeline_layout =
++      is_depth ? direct_resolve_pipeline_layout_depth_ : direct_resolve_pipeline_layout_color_;
++  if (pipeline_layout == VK_NULL_HANDLE) {
++    return VK_NULL_HANDLE;
++  }
++  std::string source =
++      is_depth ? kDirectResolveFast32DepthShaderSource : kDirectResolveFast32ShaderSource;
++  size_t version_line_end = source.find('\n');
++  if (version_line_end == std::string::npos) {
++    return VK_NULL_HANDLE;
++  }
++  static const char* const kSampleCountDefines[3] = {
++      "#define XE_SOURCE_MSAA_SAMPLES 1\n",
++      "#define XE_SOURCE_MSAA_SAMPLES 2\n",
++      "#define XE_SOURCE_MSAA_SAMPLES 4\n",
++  };
++  source.insert(version_line_end + 1, kSampleCountDefines[msaa_index]);
++  std::vector<uint32_t> spirv;
++  std::string compile_error;
++  if (!command_processor_.CompileGlslToSpirv(VK_SHADER_STAGE_COMPUTE_BIT, source, spirv,
++                                             compile_error)) {
++    REXGPU_WARN(
++        "VulkanRenderTargetCache: Failed to compile direct fast 32bpp resolve shader "
++        "(depth={}, msaa={}): {}",
++        is_depth, msaa_index, compile_error);
++    return VK_NULL_HANDLE;
++  }
++  pipeline = ui::vulkan::util::CreateComputePipeline(command_processor_.GetVulkanDevice(),
++                                                     pipeline_layout, spirv.data(),
++                                                     sizeof(uint32_t) * spirv.size());
++  if (pipeline == VK_NULL_HANDLE) {
++    REXGPU_WARN(
++        "VulkanRenderTargetCache: Failed to create direct fast 32bpp resolve pipeline "
++        "(depth={}, msaa={})",
++        is_depth, msaa_index);
++  } else {
++    REXGPU_INFO(
++        "VulkanRenderTargetCache: Direct fast 32bpp resolve pipeline created (depth={}, msaa={})",
++        is_depth, msaa_index);
++  }
++  return pipeline;
++}
++
++bool VulkanRenderTargetCache::TryResolveCopyDirectly(
++    const draw_util::ResolveInfo& resolve_info, draw_util::ResolveCopyShaderIndex copy_shader,
++    bool draw_resolution_scaled, VulkanSharedMemory& shared_memory,
++    const draw_util::ResolveCopyShaderConstants& copy_shader_constants) {
+   ++direct_resolve_attempt_count_;
+-  (void)copy_shader;
+-  (void)draw_resolution_scaled;
++  auto log_fallback = [&](const char* reason) {
++    direct_resolve_last_fallback_reason_ = reason;
++    static int remaining = 12;
++    if (remaining <= 0) {
++      return;
++    }
++    --remaining;
++    REXGPU_INFO(
++        "VulkanRenderTargetCache: Direct resolve fallback ({}): copy_shader={}, scaled={}, "
++        "depth={}, dest_array={}, source_msaa={}, source_format={}, dest_format={}",
++        reason, uint32_t(copy_shader), draw_resolution_scaled, resolve_info.IsCopyingDepth(),
++        uint32_t(resolve_info.copy_dest_info.copy_dest_array),
++        uint32_t(resolve_info.color_edram_info.msaa_samples),
++        resolve_info.IsCopyingDepth() ? uint32_t(resolve_info.depth_edram_info.format)
++                                      : uint32_t(resolve_info.color_edram_info.format),
++        uint32_t(resolve_info.copy_dest_info.copy_dest_format));
++  };
+   if (direct_resolve_pipeline_layout_color_ == VK_NULL_HANDLE ||
+-      direct_resolve_pipeline_layout_depth_ == VK_NULL_HANDLE) {
++      !REXCVAR_GET(vulkan_direct_resolve_fast32)) {
++    log_fallback(direct_resolve_pipeline_layout_color_ == VK_NULL_HANDLE ? "no-layout" : "cvar-off");
+     return false;
+   }
+-
+-  uint32_t dump_base;
+-  uint32_t dump_row_length_used;
+-  uint32_t dump_rows;
+-  uint32_t dump_pitch;
++  const bool is_depth_copy = resolve_info.IsCopyingDepth();
++  const draw_util::ResolveEdramInfo& source_edram_info =
++      is_depth_copy ? resolve_info.depth_edram_info : resolve_info.color_edram_info;
++  if (copy_shader != draw_util::ResolveCopyShaderIndex::kFast32bpp1x2xMSAA ||
++      draw_resolution_scaled || resolve_info.copy_dest_info.copy_dest_array != 0 ||
++      source_edram_info.msaa_samples != xenos::MsaaSamples::k1X) {
++    log_fallback("narrow-gates");
++    return false;
++  }
++  if (is_depth_copy && !depth_unorm24_vulkan_format_supported()) {
++    log_fallback("depth-host-fmt");
++    return false;
++  }
++  uint32_t dump_base, dump_row_length_used, dump_rows, dump_pitch;
+   resolve_info.GetCopyEdramTileSpan(dump_base, dump_row_length_used, dump_rows, dump_pitch);
+-  GetResolveCopyDispatchesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
+-                                 dump_rectangles_, direct_resolve_dispatches_);
+-  if (direct_resolve_dispatches_.empty()) {
++  if (!dump_rows || !dump_pitch ||
++      uint64_t(dump_base) + uint64_t(dump_rows - 1) * dump_pitch + dump_row_length_used >
++          xenos::kEdramTileCount) {
++    log_fallback("edram-wrap");
+     return false;
+   }
+-
++  GetResolveCopyRectanglesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
++                                 dump_rectangles_);
++  if (dump_rectangles_.empty()) {
++    log_fallback("no-rects");
++    return false;
++  }
++  FlushDeferredResolveClearsBeforeEdramRead(dump_base, dump_rows * dump_pitch);
+   for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
+     const auto* render_target = static_cast<const VulkanRenderTarget*>(rectangle.render_target);
+-    if (render_target == nullptr) {
++    if (!render_target) {
++      log_fallback("null-rt");
+       return false;
+     }
+-    DumpPipelineKey dump_pipeline_key;
+-    dump_pipeline_key.msaa_samples = render_target->key().msaa_samples;
+-    dump_pipeline_key.resource_format = render_target->key().resource_format;
+-    dump_pipeline_key.is_depth = render_target->key().is_depth;
+-    if (GetDumpPipeline(dump_pipeline_key) == VK_NULL_HANDLE) {
++    RenderTargetKey rt_key = render_target->key();
++    if (rt_key.is_depth != (is_depth_copy ? 1 : 0) || rt_key.Is64bpp()) {
++      log_fallback("kind-or-64bpp");
+       return false;
+     }
+-    DirectResolvePipelineKey direct_pipeline_key;
+-    direct_pipeline_key.dump_pipeline_key = dump_pipeline_key;
+-    direct_pipeline_key.copy_shader = copy_shader;
+-    direct_pipeline_key.draw_resolution_scaled = draw_resolution_scaled;
+-    if (GetDirectResolvePipeline(direct_pipeline_key) == VK_NULL_HANDLE) {
++    if (rt_key.msaa_samples == xenos::MsaaSamples::k2X && !msaa_2x_attachments_supported_) {
++      log_fallback("rect-msaa2x");
++      return false;
++    }
++    if (is_depth_copy) {
++      if (rt_key.GetDepthFormat() != xenos::DepthRenderTargetFormat::kD24S8) {
++        log_fallback("depth-fmt");
++        return false;
++      }
++    } else {
++      switch (rt_key.GetColorFormat()) {
++        case xenos::ColorRenderTargetFormat::k_8_8_8_8:
++        case xenos::ColorRenderTargetFormat::k_2_10_10_10:
++        case xenos::ColorRenderTargetFormat::k_2_10_10_10_AS_10_10_10_10:
++          break;
++        case xenos::ColorRenderTargetFormat::k_8_8_8_8_GAMMA:
++          if (!gamma_render_target_as_unorm16_) {
++            log_fallback("gamma-srgb");
++            return false;
++          }
++          break;
++        default:
++          log_fallback("color-fmt");
++          return false;
++      }
++    }
++  }
++  VkPipelineLayout pipeline_layout = is_depth_copy ? direct_resolve_pipeline_layout_depth_
++                                                   : direct_resolve_pipeline_layout_color_;
++  if (pipeline_layout == VK_NULL_HANDLE) {
++    log_fallback("no-pipe-layout");
++    return false;
++  }
++  for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
++    xenos::MsaaSamples rect_msaa_samples =
++        static_cast<const VulkanRenderTarget*>(rectangle.render_target)->key().msaa_samples;
++    if (GetDirectResolveFast32Pipeline(is_depth_copy, rect_msaa_samples) == VK_NULL_HANDLE) {
++      log_fallback("pipeline-fail");
+       return false;
+     }
+   }
++  if (!shared_memory.RequestRange(resolve_info.copy_dest_extent_start,
++                                  resolve_info.copy_dest_extent_length)) {
++    log_fallback("shm-req-fail");
++    return false;
++  }
++  uint32_t copy_dest_range_unscaled = resolve_info.copy_dest_extent_start -
++                                      resolve_info.copy_dest_base +
++                                      resolve_info.copy_dest_extent_length;
++  VkDescriptorSet descriptor_set_dest = command_processor_.AllocateSingleTransientDescriptor(
++      VulkanCommandProcessor::SingleTransientDescriptorLayout::kStorageBufferCompute);
++  if (descriptor_set_dest == VK_NULL_HANDLE) {
++    log_fallback("desc-alloc-fail");
++    return false;
++  }
++  const ui::vulkan::VulkanDevice* const vulkan_device = command_processor_.GetVulkanDevice();
++  const ui::vulkan::VulkanDevice::Functions& dfn = vulkan_device->functions();
++  VkDescriptorBufferInfo dest_buffer_info;
++  dest_buffer_info.buffer = shared_memory.buffer();
++  dest_buffer_info.offset = resolve_info.copy_dest_base;
++  dest_buffer_info.range = copy_dest_range_unscaled;
++  VkWriteDescriptorSet dest_descriptor_write;
++  dest_descriptor_write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
++  dest_descriptor_write.pNext = nullptr;
++  dest_descriptor_write.dstSet = descriptor_set_dest;
++  dest_descriptor_write.dstBinding = 0;
++  dest_descriptor_write.dstArrayElement = 0;
++  dest_descriptor_write.descriptorCount = 1;
++  dest_descriptor_write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
++  dest_descriptor_write.pImageInfo = nullptr;
++  dest_descriptor_write.pBufferInfo = &dest_buffer_info;
++  dest_descriptor_write.pTexelBufferView = nullptr;
++  dfn.vkUpdateDescriptorSets(vulkan_device->device(), 1, &dest_descriptor_write, 0, nullptr);
++
++  for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
++    auto& vulkan_rt = *static_cast<VulkanRenderTarget*>(rectangle.render_target);
++    command_processor_.PushImageMemoryBarrier(
++        vulkan_rt.image(),
++        ui::vulkan::util::InitializeSubresourceRange(
++            is_depth_copy ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
++                          : VK_IMAGE_ASPECT_COLOR_BIT),
++        vulkan_rt.current_stage_mask(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++        vulkan_rt.current_access_mask(), VK_ACCESS_SHADER_READ_BIT, vulkan_rt.current_layout(),
++        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++    vulkan_rt.SetUsage(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT,
++                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++  }
++  shared_memory.Use(VulkanSharedMemory::Usage::kComputeWrite,
++                    std::pair<uint32_t, uint32_t>(resolve_info.copy_dest_extent_start,
++                                                  resolve_info.copy_dest_extent_length));
++
++  DeferredCommandBuffer& command_buffer = command_processor_.deferred_command_buffer();
++  bool dest_descriptor_set_bound = false;
++  command_processor_.SubmitBarriers(true);
++
++  DirectResolvePushConstants push_constants = {};
++  push_constants.resolve = copy_shader_constants;
++  assert_true(copy_shader_constants.dest_base >= uint32_t(dest_buffer_info.offset));
++  push_constants.resolve.dest_base =
++      copy_shader_constants.dest_base - uint32_t(dest_buffer_info.offset);
++  push_constants.height_pixels = resolve_info.height_div_8 << 3;
++
++  VkDescriptorSet last_source_descriptor_set = VK_NULL_HANDLE;
++  VkPipeline last_pipeline = VK_NULL_HANDLE;
++  for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
++    auto& vulkan_rt = *static_cast<VulkanRenderTarget*>(rectangle.render_target);
++    RenderTargetKey rt_key = vulkan_rt.key();
++    VkPipeline rect_pipeline = GetDirectResolveFast32Pipeline(is_depth_copy, rt_key.msaa_samples);
++    if (rect_pipeline != last_pipeline) {
++      last_pipeline = rect_pipeline;
++      command_processor_.BindExternalComputePipeline(rect_pipeline);
++      if (!dest_descriptor_set_bound) {
++        command_buffer.CmdVkBindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_layout, 0,
++                                               1, &descriptor_set_dest, 0, nullptr);
++        dest_descriptor_set_bound = true;
++      }
++    }
++    VkDescriptorSet source_descriptor_set = vulkan_rt.GetDescriptorSetTransferSource();
++    if (source_descriptor_set != last_source_descriptor_set) {
++      last_source_descriptor_set = source_descriptor_set;
++      command_buffer.CmdVkBindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_layout, 1, 1,
++                                             &source_descriptor_set, 0, nullptr);
++    }
++    push_constants.source_base_tiles = rt_key.base_tiles;
++    push_constants.source_pitch_tiles = rt_key.GetPitchTiles();
++    push_constants.source_format_case = 0;
++    if (!is_depth_copy) {
++      bool format_is_2_10_10_10 =
++          rt_key.GetColorFormat() == xenos::ColorRenderTargetFormat::k_2_10_10_10 ||
++          rt_key.GetColorFormat() == xenos::ColorRenderTargetFormat::k_2_10_10_10_AS_10_10_10_10;
++      push_constants.source_format_case = format_is_2_10_10_10 ? 1 : 0;
++    }
++    ResolveCopyDumpRectangle::Dispatch dispatches[ResolveCopyDumpRectangle::kMaxDispatches];
++    uint32_t dispatch_count =
++        rectangle.GetDispatches(dump_pitch, dump_row_length_used, dispatches);
++    for (uint32_t i = 0; i < dispatch_count; ++i) {
++      const ResolveCopyDumpRectangle::Dispatch& dispatch = dispatches[i];
++      push_constants.dispatch_first_tile = dump_base + dispatch.offset;
++      command_buffer.CmdVkPushConstants(pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
++                                        sizeof(push_constants), &push_constants);
++      command_buffer.CmdVkDispatch(dispatch.width_tiles * (xenos::kEdramTileWidthSamples / 8),
++                                   dispatch.height_tiles * (xenos::kEdramTileHeightSamples / 8),
++                                   1);
++    }
++  }
++  return true;
++}
++
++VkClearDepthStencilValue VulkanRenderTargetCache::GetResolveClearDepthStencilValue(
++    RenderTargetKey key, uint64_t clear_value) const {
++  VkClearDepthStencilValue depth_stencil_value = {};
++  uint32_t depth_guest_clear_value = (uint32_t(clear_value) >> 8) & 0xFFFFFF;
++  switch (key.GetDepthFormat()) {
++    case xenos::DepthRenderTargetFormat::kD24S8:
++      depth_stencil_value.depth = xenos::UNorm24To32(depth_guest_clear_value);
++      break;
++    case xenos::DepthRenderTargetFormat::kD24FS8:
++      depth_stencil_value.depth = xenos::Float20e4To32(depth_guest_clear_value) * 0.5f;
++      break;
++  }
++  depth_stencil_value.stencil = uint32_t(clear_value) & 0xFF;
++  return depth_stencil_value;
++}
++
++VkClearColorValue VulkanRenderTargetCache::GetResolveClearColorValue(
++    RenderTargetKey key, uint64_t clear_value, bool through_transfer_view) const {
++  VkClearColorValue color_value = {};
++  bool value_as_uint = false;
++  if (through_transfer_view) {
++    GetColorOwnershipTransferVulkanFormat(key.GetColorFormat(), key.msaa_samples, &value_as_uint);
++  }
++  switch (key.GetColorFormat()) {
++    case xenos::ColorRenderTargetFormat::k_8_8_8_8:
++    case xenos::ColorRenderTargetFormat::k_8_8_8_8_GAMMA: {
++      for (uint32_t j = 0; j < 4; ++j) {
++        color_value.float32[j] = ((clear_value >> (j * 8)) & 0xFF) * (1.0f / 0xFF);
++      }
++      if (key.GetColorFormat() == xenos::ColorRenderTargetFormat::k_8_8_8_8_GAMMA &&
++          gamma_render_target_as_unorm16_) {
++        for (uint32_t j = 0; j < 3; ++j) {
++          color_value.float32[j] = xenos::PWLGammaToLinear(color_value.float32[j]);
++        }
++      }
++    } break;
++    case xenos::ColorRenderTargetFormat::k_2_10_10_10:
++    case xenos::ColorRenderTargetFormat::k_2_10_10_10_AS_10_10_10_10: {
++      for (uint32_t j = 0; j < 3; ++j) {
++        color_value.float32[j] = ((clear_value >> (j * 10)) & 0x3FF) * (1.0f / 0x3FF);
++      }
++      color_value.float32[3] = ((clear_value >> 30) & 0x3) * (1.0f / 0x3);
++    } break;
++    case xenos::ColorRenderTargetFormat::k_2_10_10_10_FLOAT:
++    case xenos::ColorRenderTargetFormat::k_2_10_10_10_FLOAT_AS_16_16_16_16: {
++      for (uint32_t j = 0; j < 3; ++j) {
++        color_value.float32[j] = xenos::Float7e3To32((clear_value >> (j * 10)) & 0x3FF);
++      }
++      color_value.float32[3] = ((clear_value >> 30) & 0x3) * (1.0f / 0x3);
++    } break;
++    case xenos::ColorRenderTargetFormat::k_16_16:
++    case xenos::ColorRenderTargetFormat::k_16_16_FLOAT:
++    case xenos::ColorRenderTargetFormat::k_16_16_16_16:
++    case xenos::ColorRenderTargetFormat::k_16_16_16_16_FLOAT: {
++      uint32_t component_count =
++          (key.GetColorFormat() == xenos::ColorRenderTargetFormat::k_16_16 ||
++           key.GetColorFormat() == xenos::ColorRenderTargetFormat::k_16_16_FLOAT)
++              ? 2
++              : 4;
++      for (uint32_t j = 0; j < component_count; ++j) {
++        uint16_t component = uint16_t((clear_value >> (j * 16)) & 0xFFFF);
++        if (value_as_uint) {
++          color_value.uint32[j] = component;
++        } else if (IsColor16FormatFloatLike(key.GetColorFormat())) {
++          color_value.float32[j] = rex::xenos_half_to_float(component);
++        } else {
++          color_value.float32[j] = std::max(float(int16_t(component)) * (1.0f / 32767.0f), -1.0f);
++        }
++      }
++    } break;
++    case xenos::ColorRenderTargetFormat::k_32_FLOAT: {
++      uint32_t component = uint32_t(clear_value);
++      if (value_as_uint) {
++        color_value.uint32[0] = component;
++      } else {
++        std::memcpy(&color_value.float32[0], &component, sizeof(component));
++      }
++    } break;
++    case xenos::ColorRenderTargetFormat::k_32_32_FLOAT: {
++      uint32_t component_0 = uint32_t(clear_value);
++      uint32_t component_1 = uint32_t(clear_value >> 32);
++      if (value_as_uint) {
++        color_value.uint32[0] = component_0;
++        color_value.uint32[1] = component_1;
++      } else {
++        std::memcpy(&color_value.float32[0], &component_0, sizeof(component_0));
++        std::memcpy(&color_value.float32[1], &component_1, sizeof(component_1));
++      }
++    } break;
++  }
++  return color_value;
++}
++
++void VulkanRenderTargetCache::DeferResolveClear(VulkanRenderTarget& render_target,
++                                                const Transfer::Rectangle& clear_rectangle,
++                                                uint64_t clear_value) {
++  assert_true(GetPath() == Path::kHostRenderTargets);
++  RenderTargetKey rt_key = render_target.key();
++  VulkanRenderTarget::DeferredClear deferred_clear;
++  deferred_clear.rectangle = clear_rectangle;
++  deferred_clear.clear_value = clear_value;
++  uint32_t tile_row_height_pixels = xenos::kEdramTileHeightSamples >>
++                                    uint32_t(rt_key.msaa_samples >= xenos::MsaaSamples::k2X);
++  uint32_t row_first = clear_rectangle.y_pixels / tile_row_height_pixels;
++  uint32_t row_last =
++      (clear_rectangle.y_pixels + std::max(clear_rectangle.height_pixels, uint32_t(1)) - 1) /
++      tile_row_height_pixels;
++  uint32_t pitch_tiles = rt_key.GetPitchTiles();
++  deferred_clear.tiles_start =
++      (rt_key.base_tiles + row_first * pitch_tiles) & (xenos::kEdramTileCount - 1);
++  deferred_clear.tiles_length =
++      std::min((row_last - row_first + 1) * pitch_tiles, xenos::kEdramTileCount);
++  if (render_target.deferred_clears().empty()) {
++    deferred_clear_render_targets_.push_back(&render_target);
++  }
++  render_target.deferred_clears().push_back(deferred_clear);
++  ++deferred_clear_stat_deferred_;
++}
++
++void VulkanRenderTargetCache::FlushDeferredResolveClears(VulkanRenderTarget& render_target) {
++  std::vector<VulkanRenderTarget::DeferredClear>& deferred_clears =
++      render_target.deferred_clears();
++  if (deferred_clears.empty()) {
++    return;
++  }
++  RenderTargetKey dest_rt_key = render_target.key();
++  RenderPassKey transfer_render_pass_key;
++  transfer_render_pass_key.msaa_samples = dest_rt_key.msaa_samples;
++  if (dest_rt_key.is_depth) {
++    transfer_render_pass_key.depth_and_color_used = 0b1;
++    transfer_render_pass_key.depth_format = dest_rt_key.GetDepthFormat();
++  } else {
++    transfer_render_pass_key.depth_and_color_used = 0b1 << 1;
++    transfer_render_pass_key.color_0_view_format = dest_rt_key.GetColorFormat();
++    transfer_render_pass_key.color_rts_use_transfer_formats = 1;
++  }
++  VkRenderPass transfer_render_pass = GetHostRenderTargetsRenderPass(transfer_render_pass_key);
++  const Framebuffer* transfer_framebuffer = nullptr;
++  if (transfer_render_pass != VK_NULL_HANDLE) {
++    const RenderTarget* transfer_framebuffer_render_targets[1 + xenos::kMaxColorRenderTargets] = {};
++    transfer_framebuffer_render_targets[dest_rt_key.is_depth ? 0 : 1] = &render_target;
++    transfer_framebuffer =
++        GetHostRenderTargetsFramebuffer(transfer_render_pass_key, dest_rt_key.pitch_tiles_at_32bpp,
++                                        transfer_framebuffer_render_targets);
++  }
++  if (transfer_framebuffer) {
++    VkPipelineStageFlags dest_stage_mask;
++    VkAccessFlags dest_access_mask;
++    VkImageLayout dest_layout;
++    render_target.GetDrawUsage(&dest_stage_mask, &dest_access_mask, &dest_layout);
++    command_processor_.PushImageMemoryBarrier(
++        render_target.image(),
++        ui::vulkan::util::InitializeSubresourceRange(
++            dest_rt_key.is_depth ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
++                                 : VK_IMAGE_ASPECT_COLOR_BIT),
++        render_target.current_stage_mask(), dest_stage_mask, render_target.current_access_mask(),
++        dest_access_mask, render_target.current_layout(), dest_layout);
++    render_target.SetUsage(dest_stage_mask, dest_access_mask, dest_layout);
++    command_processor_.SubmitBarriersAndEnterRenderTargetCacheRenderPass(
++        transfer_render_pass, transfer_framebuffer,
++        dest_rt_key.is_depth ? render_target.view_depth_stencil()
++                             : render_target.view_color_transfer(),
++        dest_rt_key.is_depth != 0);
++    DeferredCommandBuffer& command_buffer = command_processor_.deferred_command_buffer();
++    for (const VulkanRenderTarget::DeferredClear& deferred_clear : deferred_clears) {
++      VkClearAttachment clear_attachment;
++      clear_attachment.colorAttachment = 0;
++      std::memset(&clear_attachment.clearValue, 0, sizeof(clear_attachment.clearValue));
++      if (dest_rt_key.is_depth) {
++        clear_attachment.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
++        clear_attachment.clearValue.depthStencil =
++            GetResolveClearDepthStencilValue(dest_rt_key, deferred_clear.clear_value);
++      } else {
++        clear_attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++        clear_attachment.clearValue.color =
++            GetResolveClearColorValue(dest_rt_key, deferred_clear.clear_value, true);
++      }
++      VkClearRect clear_rect;
++      clear_rect.rect.offset.x =
++          int32_t(deferred_clear.rectangle.x_pixels * draw_resolution_scale_x());
++      clear_rect.rect.offset.y =
++          int32_t(deferred_clear.rectangle.y_pixels * draw_resolution_scale_y());
++      clear_rect.rect.extent.width =
++          deferred_clear.rectangle.width_pixels * draw_resolution_scale_x();
++      clear_rect.rect.extent.height =
++          deferred_clear.rectangle.height_pixels * draw_resolution_scale_y();
++      clear_rect.baseArrayLayer = 0;
++      clear_rect.layerCount = 1;
++      command_buffer.CmdVkClearAttachments(1, &clear_attachment, 1, &clear_rect);
++    }
++  }
++  deferred_clear_stat_standalone_flushed_ += deferred_clears.size();
++  deferred_clears.clear();
++  auto registry_it = std::find(deferred_clear_render_targets_.begin(),
++                               deferred_clear_render_targets_.end(), &render_target);
++  if (registry_it != deferred_clear_render_targets_.end()) {
++    deferred_clear_render_targets_.erase(registry_it);
++  }
++}
++
++void VulkanRenderTargetCache::FlushDeferredResolveClearsBeforeEdramRead(uint32_t base_tiles,
++                                                                        uint32_t length_tiles) {
++  if (deferred_clear_render_targets_.empty() || !length_tiles) {
++    return;
++  }
++  auto ranges_intersect = [](uint32_t a_start, uint32_t a_length, uint32_t b_start,
++                             uint32_t b_length) {
++    a_start &= xenos::kEdramTileCount - 1;
++    b_start &= xenos::kEdramTileCount - 1;
++    uint64_t a_end = uint64_t(a_start) + std::min(a_length, xenos::kEdramTileCount);
++    uint64_t b_end = uint64_t(b_start) + std::min(b_length, xenos::kEdramTileCount);
++    for (int32_t period = -1; period <= 1; ++period) {
++      int64_t shift = int64_t(period) * xenos::kEdramTileCount;
++      if (int64_t(a_start) < int64_t(b_end) + shift &&
++          int64_t(b_start) + shift < int64_t(a_end)) {
++        return true;
++      }
++    }
++    return false;
++  };
++  flush_deferred_clear_temp_.clear();
++  for (VulkanRenderTarget* render_target : deferred_clear_render_targets_) {
++    for (const VulkanRenderTarget::DeferredClear& deferred_clear :
++         render_target->deferred_clears()) {
++      if (ranges_intersect(deferred_clear.tiles_start, deferred_clear.tiles_length, base_tiles,
++                           length_tiles)) {
++        flush_deferred_clear_temp_.push_back(render_target);
++        break;
++      }
++    }
++  }
++  for (VulkanRenderTarget* render_target : flush_deferred_clear_temp_) {
++    FlushDeferredResolveClears(*render_target);
++  }
++}
+ 
+-  // Dedicated direct resolve dispatches are staged behind the same preflight;
+-  // keep using the existing dump path until source-image direct shaders land.
+-  return DumpRenderTargets(dump_base, dump_row_length_used, dump_rows, dump_pitch);
++void VulkanRenderTargetCache::FlushDeferredResolveClearsIntoEnteredRenderPass(
++    const VkExtent2D& render_area_extent) {
++  if (deferred_clear_render_targets_.empty()) {
++    return;
++  }
++  RenderPassKey render_pass_key = last_update_render_pass_key_;
++  RenderTarget* const* render_targets = last_update_accumulated_render_targets();
++  DeferredCommandBuffer& command_buffer = command_processor_.deferred_command_buffer();
++  for (uint32_t i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
++    if (!(render_pass_key.depth_and_color_used & (uint32_t(1) << i)) || !render_targets[i]) {
++      continue;
++    }
++    auto& vulkan_rt = *static_cast<VulkanRenderTarget*>(render_targets[i]);
++    std::vector<VulkanRenderTarget::DeferredClear>& deferred_clears = vulkan_rt.deferred_clears();
++    if (deferred_clears.empty()) {
++      continue;
++    }
++    RenderTargetKey rt_key = vulkan_rt.key();
++    size_t emitted_count = 0;
++    for (const VulkanRenderTarget::DeferredClear& deferred_clear : deferred_clears) {
++      VkClearRect clear_rect;
++      clear_rect.rect.offset.x =
++          int32_t(deferred_clear.rectangle.x_pixels * draw_resolution_scale_x());
++      clear_rect.rect.offset.y =
++          int32_t(deferred_clear.rectangle.y_pixels * draw_resolution_scale_y());
++      clear_rect.rect.extent.width =
++          deferred_clear.rectangle.width_pixels * draw_resolution_scale_x();
++      clear_rect.rect.extent.height =
++          deferred_clear.rectangle.height_pixels * draw_resolution_scale_y();
++      clear_rect.baseArrayLayer = 0;
++      clear_rect.layerCount = 1;
++      if (uint32_t(clear_rect.rect.offset.x) + clear_rect.rect.extent.width >
++              render_area_extent.width ||
++          uint32_t(clear_rect.rect.offset.y) + clear_rect.rect.extent.height >
++              render_area_extent.height) {
++        break;
++      }
++      VkClearAttachment clear_attachment;
++      std::memset(&clear_attachment.clearValue, 0, sizeof(clear_attachment.clearValue));
++      if (i == 0) {
++        clear_attachment.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
++        clear_attachment.colorAttachment = 0;
++        clear_attachment.clearValue.depthStencil =
++            GetResolveClearDepthStencilValue(rt_key, deferred_clear.clear_value);
++      } else {
++        clear_attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++        clear_attachment.colorAttachment = i - 1;
++        clear_attachment.clearValue.color =
++            GetResolveClearColorValue(rt_key, deferred_clear.clear_value, false);
++      }
++      command_buffer.CmdVkClearAttachments(1, &clear_attachment, 1, &clear_rect);
++      ++emitted_count;
++    }
++    deferred_clear_stat_pass_entry_flushed_ += emitted_count;
++    if (emitted_count == deferred_clears.size()) {
++      deferred_clears.clear();
++      auto registry_it = std::find(deferred_clear_render_targets_.begin(),
++                                   deferred_clear_render_targets_.end(), &vulkan_rt);
++      if (registry_it != deferred_clear_render_targets_.end()) {
++        deferred_clear_render_targets_.erase(registry_it);
++      }
++    } else if (emitted_count) {
++      deferred_clears.erase(deferred_clears.begin(), deferred_clears.begin() + emitted_count);
++    }
++  }
+ }
+ 
+ bool VulkanRenderTargetCache::DumpRenderTargets(uint32_t dump_base, uint32_t dump_row_length_used,
+                                                 uint32_t dump_rows, uint32_t dump_pitch) {
+   assert_true(GetPath() == Path::kHostRenderTargets);
++  FlushDeferredResolveClearsBeforeEdramRead(dump_base, dump_rows * dump_pitch);
+ 
+   GetResolveCopyRectanglesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
+                                  dump_rectangles_);
+diff --git a/src/graphics/vulkan/shared_memory.cpp b/src/graphics/vulkan/shared_memory.cpp
+index 6788214..7175243 100644
+--- a/src/graphics/vulkan/shared_memory.cpp
++++ b/src/graphics/vulkan/shared_memory.cpp
+@@ -337,7 +337,7 @@ void VulkanSharedMemory::GetUsageMasks(Usage usage, VkPipelineStageFlags& stage_
+   switch (usage) {
+     case Usage::kComputeWrite:
+       stage_mask = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+-      access_mask = VK_ACCESS_SHADER_READ_BIT;
++      access_mask = VK_ACCESS_SHADER_WRITE_BIT;
+       return;
+     case Usage::kTransferDestination:
+       stage_mask = VK_PIPELINE_STAGE_TRANSFER_BIT;
+diff --git a/src/system/function_dispatcher.cpp b/src/system/function_dispatcher.cpp
+index b7f162f..f11ac57 100644
+--- a/src/system/function_dispatcher.cpp
++++ b/src/system/function_dispatcher.cpp
+@@ -14,6 +14,7 @@
+  */
+ 
+ #include <rex/assert.h>
++#include <rex/cvar.h>
+ #include <rex/dbg.h>
+ #include <rex/logging.h>
+ #include <rex/perf/counter.h>
+@@ -23,6 +24,10 @@
+ #include <rex/system/function_dispatcher.h>
+ #include <rex/system/thread_state.h>
+ 
++REXCVAR_DEFINE_BOOL(invalid_call_nonfatal, false, "Runtime",
++                    "Log and continue instead of aborting on a call to an "
++                    "unregistered guest function (bring-up diagnostics only)");
++
+ namespace rex::runtime {
+ 
+ namespace {
+@@ -35,8 +40,19 @@ FunctionDispatcher* GetBoundFunctionDispatcher() {
+ }  // namespace
+ 
+ static void InvalidFunctionTrap(PPCContext& ctx, uint8_t* /*base*/) {
+-  REX_FATAL("Call to invalid or unregistered function at guest address 0x{:08X}",
+-            ctx.last_indirect_target);
++  if (REXCVAR_GET(invalid_call_nonfatal)) {
++    REXLOG_ERROR(
++        "SKIP: call to unregistered function at guest address 0x{:08X} "
++        "(caller lr=0x{:08X}, r3=0x{:08X} r4=0x{:08X} r5=0x{:08X})",
++        ctx.last_indirect_target, uint32_t(ctx.lr), uint32_t(ctx.r3.u32),
++        uint32_t(ctx.r4.u32), uint32_t(ctx.r5.u32));
++    return;
++  }
++  REX_FATAL(
++      "Call to invalid or unregistered function at guest address 0x{:08X} "
++      "(caller lr=0x{:08X}, r3=0x{:08X} r4=0x{:08X} r5=0x{:08X})",
++      ctx.last_indirect_target, uint32_t(ctx.lr), uint32_t(ctx.r3.u32),
++      uint32_t(ctx.r4.u32), uint32_t(ctx.r5.u32));
+ }
+ 
+ PPCFunc* ResolveIndirectFunction(uint32_t guest_address) {
+diff --git a/src/system/xmemory.cpp b/src/system/xmemory.cpp
+index 65437c4..2dbcad3 100644
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -13,7 +13,8 @@
+ #include <cstring>
+ #include <utility>
+ 
+-#if REX_PLATFORM_MAC
++#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID
++#include <cerrno>
+ #include <sys/mman.h>
+ #endif
+ 
+@@ -168,6 +169,13 @@ bool Memory::Initialize() {
+       break;
+     }
+   }
++#if REX_PLATFORM_ANDROID
++  // On 39-bit VA Android kernels, power-of-two bases can all collide with ART/Scudo/libs.
++  // Fall back to letting the kernel pick any contiguous region.
++  if (!mapping_base_ && !MapViews(nullptr)) {
++    mapping_base_ = views_.all_views[0];
++  }
++#endif
+   if (!mapping_base_) {
+     REXSYS_ERROR("Unable to find a continuous block in the 64bit address space.");
+     assert_always();
+@@ -360,6 +368,26 @@ int Memory::MapViewsMac() {
+ 
+ int Memory::MapViews(uint8_t* mapping_base) {
+   assert_true(rex::countof(map_info) == rex::countof(views_.all_views));
++#if REX_PLATFORM_ANDROID
++  const size_t total_size =
++      static_cast<size_t>(map_info[rex::countof(map_info) - 1].virtual_address_end -
++                          map_info[0].virtual_address_start + 1);
++  int probe_flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
++#ifdef MAP_FIXED_NOREPLACE
++  if (mapping_base) {
++    probe_flags |= MAP_FIXED_NOREPLACE;
++  }
++#endif
++  void* reservation = mmap(mapping_base, total_size, PROT_NONE, probe_flags, -1, 0);
++  if (reservation == MAP_FAILED) {
++    return 1;
++  }
++  if (mapping_base && reservation != mapping_base) {
++    munmap(reservation, total_size);
++    return 1;
++  }
++  mapping_base = reinterpret_cast<uint8_t*>(reservation);
++#endif
+   // 0xE0000000 4 KB offset is emulated via host_address_offset and on the CPU
+   // side if system allocation granularity is bigger than 4 KB.
+   uint64_t granularity_mask = ~uint64_t(system_allocation_granularity_ - 1);
+@@ -371,6 +399,9 @@ int Memory::MapViews(uint8_t* mapping_base) {
+     if (!views_.all_views[n]) {
+       // Failed, so bail and try again.
+       UnmapViews();
++#if REX_PLATFORM_ANDROID
++      munmap(mapping_base, total_size);
++#endif
+       return 1;
+     }
+   }
+@@ -382,6 +413,7 @@ void Memory::UnmapViews() {
+     if (views_.all_views[n]) {
+       size_t length = map_info[n].virtual_address_end - map_info[n].virtual_address_start + 1;
+       rex::memory::UnmapFileView(mapping_, views_.all_views[n], length);
++      views_.all_views[n] = nullptr;
+     }
+   }
+ }
+diff --git a/src/system/xthread.cpp b/src/system/xthread.cpp
+index 77bce25..1a61142 100644
+--- a/src/system/xthread.cpp
++++ b/src/system/xthread.cpp
+@@ -841,14 +841,17 @@ void XThread::SetPriority(int32_t increment) {
+   auto kthread = guest_object<X_KTHREAD>();
+   kthread->priority = static_cast<uint8_t>(std::clamp(increment, 0, 31));
+ 
++  // KeSetBasePriorityThread increments follow SetThreadPriority semantics:
++  // +1 above-normal, +2 highest, >= +15 saturates to time-critical (EA Skate
++  // sets its RwAudioCore Dac audio thread to 16).
+   int32_t target_priority = 0;
+-  if (increment > 0x22) {
++  if (increment >= 15) {
+     target_priority = rex::thread::ThreadPriority::kHighest;
+-  } else if (increment > 0x11) {
++  } else if (increment >= 1) {
+     target_priority = rex::thread::ThreadPriority::kAboveNormal;
+-  } else if (increment < -0x22) {
++  } else if (increment <= -15) {
+     target_priority = rex::thread::ThreadPriority::kLowest;
+-  } else if (increment < -0x11) {
++  } else if (increment <= -1) {
+     target_priority = rex::thread::ThreadPriority::kBelowNormal;
+   } else {
+     target_priority = rex::thread::ThreadPriority::kNormal;
+diff --git a/src/ui/rex_app.cpp b/src/ui/rex_app.cpp
+index 9ff54e8..73d251e 100644
+--- a/src/ui/rex_app.cpp
++++ b/src/ui/rex_app.cpp
+@@ -166,7 +166,15 @@ bool ReXApp::SetupEnvironment() {
+   auto log_config =
+       rex::BuildLogConfig(log_level_str, rex::ParseCategoryLevelsFromConfig(config_path_));
+   log_config.app_name = std::string(GetName());
++#if REX_PLATFORM_ANDROID
++  if (!user_data_root_.empty()) {
++    log_config.log_dir = user_data_root_.parent_path() / "logs";
++  } else {
++    log_config.log_dir = exe_dir / "logs";
++  }
++#else
+   log_config.log_dir = exe_dir / "logs";
++#endif
+   OnConfigureLogging(log_config);
+   rex::ApplyLogCvarOverrides(log_config);
+   rex::InitLogging(log_config);
+diff --git a/src/ui/vulkan/vulkan_device.cpp b/src/ui/vulkan/vulkan_device.cpp
+index 8e2bf76..f9b2fd1 100644
+--- a/src/ui/vulkan/vulkan_device.cpp
++++ b/src/ui/vulkan/vulkan_device.cpp
+@@ -43,6 +43,10 @@ REXCVAR_DEFINE_BOOL(vulkan_require_fill_mode_non_solid, !REX_PLATFORM_MAC && !RE
+                     "Require fillModeNonSolid support for Vulkan GPU emulation (disable to "
+                     "allow fallback to solid fill for line/point polygon modes)")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++REXCVAR_DEFINE_BOOL(vulkan_robust_buffer_access, true, "UI/Vulkan",
++                    "Enable robustBufferAccess (bounds checking on all shader buffer accesses; "
++                    "disable on mobile GPUs like Adreno 619 for faster vertex/buffer loads)")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ 
+ namespace rex {
+ namespace ui {
+@@ -637,6 +641,11 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+ 
+   if (with_gpu_emulation) {
+     XE_UI_VULKAN_FEATURE(robustBufferAccess)
++    if (!REXCVAR_GET(vulkan_robust_buffer_access)) {
++      enabled_features.robustBufferAccess = VK_FALSE;
++      device->properties_.robustBufferAccess = VK_FALSE;
++      REXLOG_INFO("* robustBufferAccess disabled by vulkan_robust_buffer_access=false");
++    }
+     XE_UI_VULKAN_FEATURE(fullDrawIndexUint32)
+     XE_UI_VULKAN_FEATURE(independentBlend)
+     XE_UI_VULKAN_FEATURE(geometryShader)
+@@ -765,18 +774,27 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+ 
+   Functions& dfn = device->functions_;
+ 
+-#define XE_UI_VULKAN_FUNCTION(name) \
+-  functions_loaded &=               \
+-      (dfn.name = PFN_##name(ifn.vkGetDeviceProcAddr(device->device_, #name))) != nullptr;
++#define XE_UI_VULKAN_FUNCTION(name)                                                  \
++  do {                                                                               \
++    dfn.name = PFN_##name(ifn.vkGetDeviceProcAddr(device->device_, #name));          \
++    if (!dfn.name) {                                                                 \
++      REXLOG_ERROR("Missing Vulkan device function: {}", #name);                     \
++      functions_loaded = false;                                                      \
++    }                                                                                \
++  } while (false);
+ 
+   // Vulkan 1.0.
+ #include <rex/ui/vulkan/functions/device_1_0.inc>
+ 
+   // Extensions promoted to a Vulkan version supported by the device.
+-#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name)                                \
+-  functions_loaded &=                                                                            \
+-      (dfn.core_name = PFN_##core_name(ifn.vkGetDeviceProcAddr(device->device_, #core_name))) != \
+-      nullptr;
++#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name)                    \
++  do {                                                                               \
++    dfn.core_name = PFN_##core_name(ifn.vkGetDeviceProcAddr(device->device_, #core_name)); \
++    if (!dfn.core_name) {                                                            \
++      REXLOG_ERROR("Missing Vulkan device core function: {}", #core_name);           \
++      functions_loaded = false;                                                      \
++    }                                                                                \
++  } while (false);
+   if (properties.apiVersion >= VK_MAKE_API_VERSION(0, 1, 1, 0)) {
+ #include <rex/ui/vulkan/functions/device_1_1_khr_bind_memory2.inc>
+ #include <rex/ui/vulkan/functions/device_1_1_khr_get_memory_requirements2.inc>
+@@ -789,9 +807,15 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+ 
+   // Non-promoted extensions, and extensions promoted to a Vulkan version not
+   // supported by the device.
+-#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name) \
+-  functions_loaded &= (dfn.core_name = PFN_##core_name(           \
+-                           ifn.vkGetDeviceProcAddr(device->device_, #extension_name))) != nullptr;
++#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name)                    \
++  do {                                                                               \
++    dfn.core_name =                                                                  \
++        PFN_##core_name(ifn.vkGetDeviceProcAddr(device->device_, #extension_name));  \
++    if (!dfn.core_name) {                                                            \
++      REXLOG_ERROR("Missing Vulkan device ext function: {}", #extension_name);       \
++      functions_loaded = false;                                                      \
++    }                                                                                \
++  } while (false);
+   if (properties.apiVersion < VK_MAKE_API_VERSION(0, 1, 1, 0)) {
+     if (device->extensions_.ext_1_1_KHR_get_memory_requirements2) {
+ #include <rex/ui/vulkan/functions/device_1_1_khr_get_memory_requirements2.inc>
+diff --git a/src/ui/vulkan/vulkan_instance.cpp b/src/ui/vulkan/vulkan_instance.cpp
+index 914b311..de09f5f 100644
+--- a/src/ui/vulkan/vulkan_instance.cpp
++++ b/src/ui/vulkan/vulkan_instance.cpp
+@@ -131,9 +131,16 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+         "VK_KHR_get_physical_device_properties2",
+         &vulkan_instance->extensions_.ext_1_1_KHR_get_physical_device_properties2);
+   }
++#if !REX_PLATFORM_ANDROID
+   // #129.
+   requested_extensions.emplace("VK_EXT_debug_utils",
+                                &vulkan_instance->extensions_.ext_EXT_debug_utils);
++#else
++  if (try_enable_validation) {
++    requested_extensions.emplace("VK_EXT_debug_utils",
++                                 &vulkan_instance->extensions_.ext_EXT_debug_utils);
++  }
++#endif
+   // #395.
+   requested_extensions.emplace("VK_KHR_portability_enumeration",
+                                &vulkan_instance->extensions_.ext_KHR_portability_enumeration);
+@@ -387,17 +394,27 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+   // Load instance functions.
+ 
+ #define XE_UI_VULKAN_FUNCTION(name)                                                            \
+-  functions_loaded &=                                                                          \
+-      (ifn.name = PFN_##name(ifn.vkGetInstanceProcAddr(vulkan_instance->instance_, #name))) != \
+-      nullptr;
++  do {                                                                                         \
++    ifn.name = PFN_##name(ifn.vkGetInstanceProcAddr(vulkan_instance->instance_, #name));       \
++    if (!ifn.name) {                                                                           \
++      REXLOG_ERROR("Missing Vulkan instance function: {}", #name);                             \
++      functions_loaded = false;                                                                \
++    }                                                                                          \
++  } while (false);
+ 
+   // Vulkan 1.0.
+ #include <rex/ui/vulkan/functions/instance_1_0.inc>
+ 
+   // Extensions promoted to a Vulkan version supported by the instance.
+-#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name)                 \
+-  functions_loaded &= (ifn.core_name = PFN_##core_name(ifn.vkGetInstanceProcAddr( \
+-                           vulkan_instance->instance_, #core_name))) != nullptr;
++#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name)                              \
++  do {                                                                                         \
++    ifn.core_name =                                                                            \
++        PFN_##core_name(ifn.vkGetInstanceProcAddr(vulkan_instance->instance_, #core_name));    \
++    if (!ifn.core_name) {                                                                      \
++      REXLOG_ERROR("Missing Vulkan instance core function: {}", #core_name);                   \
++      functions_loaded = false;                                                                \
++    }                                                                                          \
++  } while (false);
+   if (vulkan_instance->api_version_ >= VK_MAKE_API_VERSION(0, 1, 1, 0)) {
+ #include <rex/ui/vulkan/functions/instance_1_1_khr_get_physical_device_properties2.inc>
+   }
+@@ -405,9 +422,15 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+ 
+   // Non-promoted extensions, and extensions promoted to a Vulkan version not
+   // supported by the instance.
+-#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name)                 \
+-  functions_loaded &= (ifn.core_name = PFN_##core_name(ifn.vkGetInstanceProcAddr( \
+-                           vulkan_instance->instance_, #extension_name))) != nullptr;
++#define XE_UI_VULKAN_FUNCTION_PROMOTED(extension_name, core_name)                              \
++  do {                                                                                         \
++    ifn.core_name = PFN_##core_name(                                                           \
++        ifn.vkGetInstanceProcAddr(vulkan_instance->instance_, #extension_name));               \
++    if (!ifn.core_name) {                                                                      \
++      REXLOG_ERROR("Missing Vulkan instance ext function: {}", #extension_name);               \
++      functions_loaded = false;                                                                \
++    }                                                                                          \
++  } while (false);
+   if (vulkan_instance->api_version_ < VK_MAKE_API_VERSION(0, 1, 1, 0)) {
+     if (vulkan_instance->extensions_.ext_1_1_KHR_get_physical_device_properties2) {
+ #include <rex/ui/vulkan/functions/instance_1_1_khr_get_physical_device_properties2.inc>
+@@ -441,13 +464,31 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+   if (vulkan_instance->extensions_.ext_KHR_surface) {
+ #include <rex/ui/vulkan/functions/instance_khr_surface.inc>
+   }
+-  if (vulkan_instance->extensions_.ext_EXT_debug_utils) {
+-#include <rex/ui/vulkan/functions/instance_ext_debug_utils.inc>
+-  }
+ #undef XE_UI_VULKAN_FUNCTION_PROMOTED
+ 
+ #undef XE_UI_VULKAN_FUNCTION
+ 
++  if (vulkan_instance->extensions_.ext_EXT_debug_utils) {
++    bool debug_utils_loaded = true;
++#define XE_UI_VULKAN_FUNCTION(name)                                                      \
++  do {                                                                                   \
++    ifn.name = PFN_##name(ifn.vkGetInstanceProcAddr(vulkan_instance->instance_, #name)); \
++    if (!ifn.name) {                                                                     \
++      REXLOG_WARN("Optional Vulkan debug function unavailable: {}", #name);              \
++      debug_utils_loaded = false;                                                        \
++    }                                                                                    \
++  } while (false);
++#include <rex/ui/vulkan/functions/instance_ext_debug_utils.inc>
++#undef XE_UI_VULKAN_FUNCTION
++    if (!debug_utils_loaded) {
++      REXLOG_WARN("Disabling VK_EXT_debug_utils because its entry points are unavailable");
++      vulkan_instance->extensions_.ext_EXT_debug_utils = false;
++      ifn.vkCreateDebugUtilsMessengerEXT = nullptr;
++      ifn.vkDestroyDebugUtilsMessengerEXT = nullptr;
++      ifn.vkSetDebugUtilsObjectNameEXT = nullptr;
++    }
++  }
++
+   if (!functions_loaded) {
+     REXLOG_ERROR("Failed to get all Vulkan instance function pointers");
+     return nullptr;
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+index 23645ef..bff06e6 100644
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -34,6 +34,9 @@
+ #endif
+ 
+ #if REX_PLATFORM_ANDROID
++#include <android/log.h>
++#include <chrono>
++#include <jni.h>
+ #include <rex/ui/surface_android.h>
+ #endif
+ #if REX_PLATFORM_GNU_LINUX
+@@ -62,6 +65,113 @@ namespace rex {
+ namespace ui {
+ namespace vulkan {
+ 
++#if REX_PLATFORM_ANDROID
++namespace {
++std::atomic<float> g_android_fps{0.0f};
++std::atomic<float> g_android_frame_ms{0.0f};
++std::atomic<uint64_t> g_android_last_present_ns{0};
++std::atomic<uint64_t> g_android_window_start_ns{0};
++std::atomic<uint32_t> g_android_window_frames{0};
++std::atomic<uint32_t> g_android_present_mode{0};
++std::atomic<uint32_t> g_android_swap_w{0};
++std::atomic<uint32_t> g_android_swap_h{0};
++
++struct AndroidTimingStats {
++  uint64_t frames = 0;
++  uint64_t ui_frames = 0;
++  uint64_t acquire_us = 0;
++  uint64_t record_us = 0;
++  uint64_t submit_us = 0;
++  uint64_t present_us = 0;
++  uint64_t total_us = 0;
++  uint64_t max_total_us = 0;
++  uint64_t last_log_ns = 0;
++};
++
++inline void RecordAndroidPresentTiming(bool ui_thread, uint64_t acquire_us, uint64_t record_us,
++                                       uint64_t submit_us, uint64_t present_us, uint64_t total_us) {
++  static AndroidTimingStats s;
++  const uint64_t now_ns = uint64_t(
++      std::chrono::duration_cast<std::chrono::nanoseconds>(
++          std::chrono::steady_clock::now().time_since_epoch())
++          .count());
++  if (s.last_log_ns == 0) s.last_log_ns = now_ns;
++  ++s.frames;
++  if (ui_thread) ++s.ui_frames;
++  s.acquire_us += acquire_us;
++  s.record_us += record_us;
++  s.submit_us += submit_us;
++  s.present_us += present_us;
++  s.total_us += total_us;
++  if (total_us > s.max_total_us) s.max_total_us = total_us;
++  if (now_ns - s.last_log_ns >= 3000000000ULL && s.frames > 0) {
++    const double n = double(s.frames);
++    const double fps = n * 1e9 / double(now_ns - s.last_log_ns);
++    __android_log_print(
++        ANDROID_LOG_INFO, "RexPerf",
++        "Present: %.1f fps | %ux%u mode=%u ui=%llu/%llu | avg_ms: total=%.2f max=%.1f acq=%.2f rec=%.2f sub=%.2f prs=%.2f",
++        fps, g_android_swap_w.load(std::memory_order_relaxed),
++        g_android_swap_h.load(std::memory_order_relaxed),
++        g_android_present_mode.load(std::memory_order_relaxed),
++        (unsigned long long)s.ui_frames, (unsigned long long)s.frames,
++        (s.total_us / n) * 1e-3, s.max_total_us * 1e-3,
++        (s.acquire_us / n) * 1e-3, (s.record_us / n) * 1e-3,
++        (s.submit_us / n) * 1e-3, (s.present_us / n) * 1e-3);
++    s = {};
++    s.last_log_ns = now_ns;
++  }
++}
++
++inline void RecordAndroidPresent() {
++  const uint64_t now_ns = uint64_t(
++      std::chrono::duration_cast<std::chrono::nanoseconds>(
++          std::chrono::steady_clock::now().time_since_epoch())
++          .count());
++  const uint64_t prev_ns = g_android_last_present_ns.exchange(now_ns, std::memory_order_relaxed);
++  if (prev_ns != 0 && now_ns > prev_ns) {
++    const float inst_ms = float(double(now_ns - prev_ns) * 1e-6);
++    if (inst_ms > 0.1f && inst_ms < 2000.0f) {
++      const float old_ms = g_android_frame_ms.load(std::memory_order_relaxed);
++      const float next_ms = (old_ms <= 0.0f) ? inst_ms : (old_ms * 0.85f + inst_ms * 0.15f);
++      g_android_frame_ms.store(next_ms, std::memory_order_relaxed);
++    }
++  }
++  uint64_t win_start = g_android_window_start_ns.load(std::memory_order_relaxed);
++  if (win_start == 0) {
++    g_android_window_start_ns.store(now_ns, std::memory_order_relaxed);
++    g_android_window_frames.store(1, std::memory_order_relaxed);
++    return;
++  }
++  const uint32_t frames = g_android_window_frames.fetch_add(1, std::memory_order_relaxed) + 1;
++  const uint64_t elapsed_ns = now_ns - win_start;
++  if (elapsed_ns >= 350000000ULL) {  // 350 ms sampling window
++    const float fps = float(double(frames) * 1e9 / double(elapsed_ns));
++    g_android_fps.store(fps, std::memory_order_relaxed);
++    g_android_window_start_ns.store(now_ns, std::memory_order_relaxed);
++    g_android_window_frames.store(0, std::memory_order_relaxed);
++  }
++}
++}  // namespace
++
++extern "C" JNIEXPORT jfloat JNICALL Java_org_rexglue_app_TouchPadView_nativeGetFps(JNIEnv*, jclass) {
++  const uint64_t last_ns = g_android_last_present_ns.load(std::memory_order_relaxed);
++  if (last_ns != 0) {
++    const uint64_t now_ns = uint64_t(
++        std::chrono::duration_cast<std::chrono::nanoseconds>(
++            std::chrono::steady_clock::now().time_since_epoch())
++            .count());
++    if (now_ns > last_ns && (now_ns - last_ns) > 1500000000ULL) {
++      return 0.0f;  // Stalled / paused > 1.5s
++    }
++  }
++  return g_android_fps.load(std::memory_order_relaxed);
++}
++
++extern "C" JNIEXPORT jfloat JNICALL Java_org_rexglue_app_TouchPadView_nativeGetFrameMs(JNIEnv*, jclass) {
++  return g_android_frame_ms.load(std::memory_order_relaxed);
++}
++#endif
++
+ #if defined(REX_HAS_FIDELITYFX_RUNTIME) && REX_HAS_FIDELITYFX_RUNTIME
+ namespace {
+ 
+@@ -1416,6 +1526,17 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+       swapchain_create_info.imageExtent.width, swapchain_create_info.imageExtent.height,
+       uint32_t(swapchain_create_info.imageFormat), uint32_t(swapchain_create_info.imageColorSpace),
+       uint32_t(swapchain_create_info.presentMode));
++#if REX_PLATFORM_ANDROID
++  g_android_present_mode.store(uint32_t(swapchain_create_info.presentMode), std::memory_order_relaxed);
++  g_android_swap_w.store(swapchain_create_info.imageExtent.width, std::memory_order_relaxed);
++  g_android_swap_h.store(swapchain_create_info.imageExtent.height, std::memory_order_relaxed);
++  __android_log_print(ANDROID_LOG_INFO, "RexPerf", "Swapchain: %ux%u mode=%u minImg=%u fmt=%u",
++                      swapchain_create_info.imageExtent.width,
++                      swapchain_create_info.imageExtent.height,
++                      uint32_t(swapchain_create_info.presentMode),
++                      swapchain_create_info.minImageCount,
++                      uint32_t(swapchain_create_info.imageFormat));
++#endif
+ 
+   present_queue_family_out = queue_family_index_present;
+   image_format_out = swapchain_create_info.imageFormat;
+@@ -1567,11 +1688,17 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+   // vkResetCommandPool resets from both initial and recording states, still
+   // safe to return early from this function in case of an error.
+ 
++#if REX_PLATFORM_ANDROID
++  const auto android_t_start = std::chrono::steady_clock::now();
++#endif
+   VkSemaphore acquire_semaphore = paint_submission.acquire_semaphore();
+   uint32_t swapchain_image_index;
+   VkResult acquire_result =
+       dfn.vkAcquireNextImageKHR(device, paint_context_.swapchain, UINT64_MAX, acquire_semaphore,
+                                 VK_NULL_HANDLE, &swapchain_image_index);
++#if REX_PLATFORM_ANDROID
++  const auto android_t_acq_end = std::chrono::steady_clock::now();
++#endif
+   switch (acquire_result) {
+     case VK_SUCCESS:
+     case VK_SUBOPTIMAL_KHR:
+@@ -2185,6 +2312,10 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+   submit_info.pCommandBuffers = command_buffers;
+   submit_info.signalSemaphoreCount = 1;
+   submit_info.pSignalSemaphores = &present_semaphore;
++#if REX_PLATFORM_ANDROID
++  uint64_t android_sub_us = 0;
++  uint64_t android_rec_us = 0;
++#endif
+   {
+     VulkanSubmissionTracker::FenceAcquisition fence_acqusition(
+         paint_context_.submission_tracker.AcquireFenceToAdvanceSubmission());
+@@ -2194,6 +2325,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+     if (execute_ui_drawers) {
+       ui_fence_acquisition = ui_submission_tracker_.AcquireFenceToAdvanceSubmission();
+     }
++#if REX_PLATFORM_ANDROID
++    const auto android_t_sub_start = std::chrono::steady_clock::now();
++    android_rec_us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
++                                  android_t_sub_start - android_t_acq_end)
++                                  .count());
++#endif
+     VkResult submit_result;
+     {
+       const VulkanDevice::Queue::Acquisition queue_acquisition =
+@@ -2207,6 +2344,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+         }
+       }
+     }
++#if REX_PLATFORM_ANDROID
++    const auto android_t_sub_end = std::chrono::steady_clock::now();
++    android_sub_us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
++                                  android_t_sub_end - android_t_sub_start)
++                                  .count());
++#endif
+     if (submit_result != VK_SUCCESS) {
+       REXLOG_ERROR("VulkanPresenter: Failed to submit command buffers");
+       fence_acqusition.SubmissionFailedOrDropped();
+@@ -2236,16 +2379,40 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+   present_info.pSwapchains = &paint_context_.swapchain;
+   present_info.pImageIndices = &swapchain_image_index;
+   present_info.pResults = nullptr;
++#if REX_PLATFORM_ANDROID
++  const auto android_t_prs_start = std::chrono::steady_clock::now();
++#endif
+   VkResult present_result;
+   {
+     const VulkanDevice::Queue::Acquisition queue_acquisition =
+         vulkan_device_->AcquireQueue(paint_context_.present_queue_family, 0);
+     present_result = dfn.vkQueuePresentKHR(queue_acquisition.queue(), &present_info);
+   }
++#if REX_PLATFORM_ANDROID
++  const auto android_t_prs_end = std::chrono::steady_clock::now();
++#endif
+   switch (present_result) {
+     case VK_SUCCESS:
++#if REX_PLATFORM_ANDROID
++      RecordAndroidPresent();
++      RecordAndroidPresentTiming(
++          execute_ui_drawers,
++          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(android_t_acq_end - android_t_start).count()),
++          android_rec_us, android_sub_us,
++          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(android_t_prs_end - android_t_prs_start).count()),
++          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(android_t_prs_end - android_t_start).count()));
++#endif
+       return PaintResult::kPresented;
+     case VK_SUBOPTIMAL_KHR:
++#if REX_PLATFORM_ANDROID
++      RecordAndroidPresent();
++      RecordAndroidPresentTiming(
++          execute_ui_drawers,
++          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(android_t_acq_end - android_t_start).count()),
++          android_rec_us, android_sub_us,
++          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(android_t_prs_end - android_t_prs_start).count()),
++          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(android_t_prs_end - android_t_start).count()));
++#endif
+       return PaintResult::kPresentedSuboptimal;
+     case VK_ERROR_DEVICE_LOST:
+       REXLOG_ERROR(
+diff --git a/src/ui/windowed_app_main_sdl.cpp b/src/ui/windowed_app_main_sdl.cpp
+index d90b4b3..923421a 100644
+--- a/src/ui/windowed_app_main_sdl.cpp
++++ b/src/ui/windowed_app_main_sdl.cpp
+@@ -141,6 +141,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char* a
+     setenv("XDG_DATA_HOME", (home + "/share").c_str(), 1);
+     setenv("XDG_CONFIG_HOME", (home + "/config").c_str(), 1);
+     setenv("XDG_STATE_HOME", (home + "/state").c_str(), 1);
++    setenv("REX_CRASH_LOG", (home + "/logs/crash.log").c_str(), 1);
+   }
+   if (const char* cache = SDL_GetAndroidCachePath(); cache && *cache)
+     setenv("XDG_RUNTIME_DIR", cache, 1);

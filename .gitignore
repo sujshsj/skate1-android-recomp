@@ -1,0 +1,36 @@
+# Copyrighted game data & extracted assets (NEVER commit)
+/assets/
+/extracted/
+*.xex
+*.iso
+*.xiso
+*.zar
+
+# Generated static-recompilation C++ output (regenerate via ReXGlue from your own dump)
+generated/
+
+# Build outputs & caches
+build*/
+out/
+*.o
+*.a
+*.so
+*.apk
+*.aab
+*.idsig
+*.log
+
+# Android Gradle local/cache/signing secrets (NEVER commit)
+android/.gradle/
+android/local.properties
+android/rex.properties
+android/app/build/
+android/app/jniLibs/
+*.jks
+*.keystore
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

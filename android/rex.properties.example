@@ -1,0 +1,15 @@
+# Copy this file to android/rex.properties and fill in your own paths/signing key.
+# Never commit android/rex.properties or any *.jks keystore file.
+
+appId=org.rexglue.skate1
+appName=Skate 1
+versionCode=8
+versionName=1.7
+
+# Path to SDL3's Android Java sources inside your rexglue-android checkout
+sdlJava=/path/to/rexglue-android/thirdparty/sdl3/android-project/app/src/main/java
+
+# Release signing keystore (create your own with keytool; keep the same key to update without uninstalling)
+keystore=/path/to/your-release.jks
+keystorePassword=CHANGE_ME
+keyAlias=rexglue

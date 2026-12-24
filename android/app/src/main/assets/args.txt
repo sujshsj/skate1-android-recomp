@@ -1,0 +1,35 @@
+# Skate 1 Android v1.7 - Tuned for Snapdragon 6 Gen 3 / Adreno 619
+# A player can override any setting in Android/data/org.rexglue.skate1/files/args.txt.
+--touch_controls=on
+--gpu_plugin=xenos
+--async_shader_compilation=true
+--vulkan_async_skip_incomplete_frames=true
+--vulkan_pipeline_creation_threads=2
+--vulkan_dynamic_rendering=false
+--vulkan_sparse_shared_memory=false
+--render_target_path_vulkan=fbo
+--direct_host_resolve=true
+--vulkan_direct_resolve_fast32=true
+--vulkan_deferred_resolve_clears=true
+--vulkan_robust_buffer_access=false
+--vulkan_skip_inert_no_pixel_draws=true
+--vulkan_reuse_unchanged_draw_bindings=true
+--gamma_render_target_as_unorm16=false
+--native_2x_msaa=false
+--anisotropic_override=0
+--occlusion_query_enable=false
+--readback_resolve=none
+--readback_memexport=false
+--vulkan_readback_resolve=false
+--vulkan_readback_memexport=false
+--clear_memory_page_state=false
+--texture_cache_memory_limit_soft=256
+--texture_cache_memory_limit_hard=512
+--texture_cache_memory_limit_soft_lifetime=15
+--present_render_pass_clear=false
+--vsync=true
+--vulkan_allow_present_mode_immediate=false
+--vulkan_allow_present_mode_mailbox=false
+--vulkan_allow_present_mode_fifo_relaxed=true
+--vulkan_log_debug_messages=false
+--log_level=error

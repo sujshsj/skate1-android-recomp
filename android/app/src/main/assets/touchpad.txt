@@ -1,0 +1,13 @@
+# On-screen Xbox 360 button labels for Skate 1
+A=Push R
+X=Push L
+B=Brake
+Y=Chal
+LB=Marker
+RB=Gest
+LT=Grab L
+RT=Grab R
+BACK=Map
+START=Pause
+L3=Cam
+R3=Trick
