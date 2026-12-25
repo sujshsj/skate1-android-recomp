@@ -1,14 +1,30 @@
-# Skate 1 — Android ARM64 Static Recompilation Port
+# Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 APK)
+
+[![Download APK v1.7](https://img.shields.io/badge/Download%20APK-v1.7%20(29.8%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
+[![GitHub Release](https://img.shields.io/badge/Release-v1.7%20(code%208)-24292F?style=for-the-badge&logo=github)](https://github.com/sujshsj/skate1-android-recomp/releases/latest)
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/ndk)
 [![Graphics](https://img.shields.io/badge/Graphics-Vulkan%201.1%2B%20(Adreno%206xx%2B)-AC162C?logo=vulkan&logoColor=white)](https://www.vulkan.org/)
 [![Engine](https://img.shields.io/badge/Recompiler-ReXGlue%20v0.10.0-4B8BBE)](https://github.com/GenryTheFox0/rexglue-android)
-[![Version](https://img.shields.io/badge/Release-v1.7%20(code%208)-7AC943)](./CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](./LICENSE)
 
-Static PowerPC → C++23 → ARM64 recompilation port of **Skate** (*Skate 1*, Xbox 360, PAL) for **Android (`arm64-v8a`)**, built on top of [`GenryTheFox0/rexglue-android`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`).
+**Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes on-screen Xbox 360 Flick-It controls, live FPS/frame-time counter, Adreno 619 / Snapdragon GPU optimizations, and a full in-app graphics settings menu.
 
-> **Legal Notice:** This repository contains **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`) to build or play.
+> **Legal Notice:** This repository and APK contain **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of **Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`)** to build or play.
+
+---
+
+## Quick Download & Install (Skate 1 APK v1.7)
+
+| Download | Size | SHA-256 |
+| --- | --- | --- |
+| **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.8 MB` (`31,274,902` bytes) | `1ccf14ee1ac3e8076575516fb21cef4e8df63a497581743293e746a05d0f6e92` |
+| **[Latest GitHub Release (`v1.7`)](https://github.com/sujshsj/skate1-android-recomp/releases/latest)** | Release notes & changelog | Verify checksum above after download |
+
+**3-Step Setup:**
+1. Download & install `Skate_1-android.apk` (Android 11+ / ARM64 / Vulkan required). If updating from an older build, **install over it without uninstalling** to keep your game data.
+2. Extract your own **Skate 1 (PAL, `45410813`)** Xbox 360 ISO into a folder containing `default.xex`.
+3. Open **Skate 1** → tap **INSTALL THE GAME** → pick that folder → tap **SETTINGS → ULTRA 60 FPS** (recommended for Snapdragon / Adreno 619) → tap **PLAY**.
 
 ---
 
@@ -24,6 +40,7 @@ Static PowerPC → C++23 → ARM64 recompilation port of **Skate** (*Skate 1*, X
 - [Installation (Prebuilt APK + Your Game Dump)](#installation-prebuilt-apk--your-game-dump)
 - [Building from Source](#building-from-source)
 - [Debugging & Log Export (`RexPerf`)](#debugging--log-export-rexperf)
+- [FAQ](#faq)
 - [Repository Layout](#repository-layout)
 - [Credits & License](#credits--license)
 
@@ -183,6 +200,28 @@ RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=kind-or-64bpp) | def_clea
 ```
 
 Tap **EXPORT LOGS** on the launcher to save `crash.log`, runtime logs, and `logcat` (including `RexPerf`) to `Download/skate1_log_<timestamp>.txt`.
+
+---
+
+## FAQ
+
+**Is Skate 1 playable on Android?**  
+Yes — this is a native `arm64-v8a` static recompilation port of **Skate (2007, Xbox 360, PAL)** using Vulkan. It boots into menus, skater creation, and gameplay on Snapdragon 6 Gen 3 / Adreno 619 (Android 16). v1.7 adds major GPU fast paths and pacing fixes awaiting real-device re-test.
+
+**Does the APK include Skate 1 game files?**  
+No. The `29.8 MB` APK contains only the recompiled engine, launcher, settings, and touch controls. You must extract your own legally dumped **Skate 1 (PAL, Title ID `45410813`)** folder containing `default.xex`.
+
+**What are the minimum phone requirements?**  
+Android 11+ (API 30+), 64-bit ARM (`arm64-v8a`), Vulkan 1.1+ GPU (Adreno 6xx/7xx recommended), ~4 GB free storage (3.3 GB for extracted game files + shader cache), and 6–8 GB RAM recommended.
+
+**How do I reduce lag on Snapdragon / Adreno 619?**  
+Open **SETTINGS** in the launcher and tap **ULTRA 60 FPS** (`540p`, `FIFO Relaxed`, `Direct Fast32 Resolve`, `Deferred Resolve Clears`, `Shader Bounds Checks OFF`, `Skip Inert Draws`, `Reuse Unchanged Bindings`).
+
+**How do I update without losing my game files or saves?**  
+Install the new `Skate_1-android.apk` **directly over the existing app** without uninstalling (all builds share the same v2 signing key).
+
+**Does it support Bluetooth / USB controllers?**  
+Yes — SDL3 handles physical Xbox / PlayStation / Bluetooth gamepads. In `SETTINGS → On-Screen Xbox Pad`, you can turn touch controls `OFF` whenever using a physical controller.
 
 ---
 
