@@ -2,6 +2,13 @@
 
 All notable changes to the **Skate 1 Android ARM64** static recompilation port (`org.rexglue.skate1`).
 
+## v1.8 (`versionCode 9`) — 2026-12-25
+**In-App Instagram Feedback Button**
+- Added an **`IG: @yoru.no.soul`** feedback button beside **EXPORT LOGS** in `LauncherActivity.java` (opens the Instagram app directly or falls back to the browser) so players can easily DM errors, black screens, crashes, or `RexPerf` logs.
+- Added a subtle feedback hint line under launcher directory paths (`Feedback / errors / black screen: Instagram @yoru.no.soul`).
+- Signed with the same v2 release certificate (`SHA-256: 6fa36360166f1ff1fce969251f3f9f3d1e23fa1886f55bb12c4f22c09a3cd162`) for seamless in-place updates without losing imported game files or saves.
+- Native `arm64-v8a` libraries (`libmain.so`, `librexruntime.so`, `librexgpu-xenos.so`, `libc++_shared.so`) remain identical to `v1.7` (no native code changes; real-device FPS re-test of v1.7 optimizations still pending).
+
 ## v1.7 (`versionCode 8`) — 2026-12-24
 **Mobile GPU Fast Paths, Paced VSync & HWUI Contention Fix**
 - Diagnosed v1.6 Xiaomi `25057RN09I` (Adreno 619, `540p`) log showing `QueueBuffer time out (count=60, avg=407ms, max=1671ms)`, `HWUI Davey! 1340–3211ms`, `Choreographer Skipped 235 frames`, `MIUIScout ANR 6855ms`, and `TouchPadView$2` appearing 41×.

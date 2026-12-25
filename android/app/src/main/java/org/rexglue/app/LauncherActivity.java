@@ -154,11 +154,30 @@ public class LauncherActivity extends Activity {
         optRow.addView(settingsBtn, new LinearLayout.LayoutParams(dp(128), dp(42)));
         col.addView(optRow);
 
+        LinearLayout utilRow = new LinearLayout(this);
+        utilRow.setOrientation(LinearLayout.HORIZONTAL);
+        utilRow.setGravity(Gravity.CENTER);
+        utilRow.setPadding(0, dp(10), 0, 0);
+
         Button exportLogs = button(t("ЭКСПОРТ ЛОГОВ", "EXPORT LOGS"), false);
+        exportLogs.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         exportLogs.setOnClickListener(v -> exportLogsToDownloads());
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(dp(220), dp(40));
-        elp.topMargin = dp(10);
-        col.addView(exportLogs, elp);
+
+        Button igBtn = button("IG: @yoru.no.soul", false);
+        igBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        igBtn.setTextColor(0xFFF3A6B8);
+        GradientDrawable igBg = new GradientDrawable();
+        igBg.setCornerRadius(dp(10));
+        igBg.setColor(0x00000000);
+        igBg.setStroke(dp(2), 0xFFE4405F);
+        igBtn.setBackground(igBg);
+        igBtn.setOnClickListener(v -> openInstagramFeedback());
+
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(dp(190), dp(40));
+        ulp.setMargins(dp(6), 0, dp(6), 0);
+        utilRow.addView(exportLogs, ulp);
+        utilRow.addView(igBtn, new LinearLayout.LayoutParams(ulp));
+        col.addView(utilRow);
 
         mHint = text("", 11, 0xFF8A93A6);
         mHint.setPadding(0, dp(14), 0, 0);
@@ -195,11 +214,28 @@ public class LauncherActivity extends Activity {
         String hint = t("Скопируй папку игры на телефон и нажми «УСТАНОВИТЬ ИГРУ», или положи её сам в\n",
                         "Copy the game's folder to the phone and tap INSTALL THE GAME, or put it yourself into\n")
                 + GameActivity.gameDir(this).getAbsolutePath()
-                + "\nLogs: " + GameActivity.logsDir(this).getAbsolutePath();
+                + "\nLogs: " + GameActivity.logsDir(this).getAbsolutePath()
+                + "\nFeedback / errors / black screen: Instagram @yoru.no.soul";
         if (lastErr != null) {
             hint += "\n\nLast error: " + lastErr;
         }
         mHint.setText(hint);
+    }
+
+    private void openInstagramFeedback() {
+        Intent appIntent = new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://www.instagram.com/yoru.no.soul/"));
+        appIntent.setPackage("com.instagram.android");
+        try {
+            startActivity(appIntent);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://www.instagram.com/yoru.no.soul/")));
+            } catch (Exception ignored) {
+                Toast.makeText(this, "Instagram: @yoru.no.soul", Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private File latestLogFile() {

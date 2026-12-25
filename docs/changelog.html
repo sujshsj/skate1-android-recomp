@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Skate 1 Android Changelog — v1.0 to v1.7 Release Notes</title>
-  <meta name="description" content="Full release history for Skate 1 Android Port (v1.0 through v1.7): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
-  <meta name="keywords" content="Skate 1 Android changelog, Skate 1 v1.7 release notes, Skate 1 Android updates, ReXGlue Skate 1 fixes">
+  <title>Skate 1 Android Changelog — v1.0 to v1.8 Release Notes</title>
+  <meta name="description" content="Full release history for Skate 1 Android Port (v1.0 through v1.8): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
+  <meta name="keywords" content="Skate 1 Android changelog, Skate 1 v1.8 release notes, Skate 1 Android updates, ReXGlue Skate 1 fixes">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#0d1014">
   <link rel="canonical" href="https://sujshsj.github.io/skate1-android-recomp/changelog.html">
@@ -17,8 +17,8 @@
 
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Skate 1 Android Port">
-  <meta property="og:title" content="Skate 1 Android Changelog — v1.0 to v1.7 Release Notes">
-  <meta property="og:description" content="Full release history for Skate 1 Android Port (v1.0 through v1.7): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
+  <meta property="og:title" content="Skate 1 Android Changelog — v1.0 to v1.8 Release Notes">
+  <meta property="og:description" content="Full release history for Skate 1 Android Port (v1.0 through v1.8): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
   <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/changelog.html">
   <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
   <meta property="og:image:width" content="1200">
@@ -26,8 +26,8 @@
   <meta property="og:image:alt" content="Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 Vulkan)">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Skate 1 Android Changelog — v1.0 to v1.7 Release Notes">
-  <meta name="twitter:description" content="Full release history for Skate 1 Android Port (v1.0 through v1.7): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
+  <meta name="twitter:title" content="Skate 1 Android Changelog — v1.0 to v1.8 Release Notes">
+  <meta name="twitter:description" content="Full release history for Skate 1 Android Port (v1.0 through v1.8): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
   <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,7 +58,7 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Skate 1 Android Port Changelog (v1.0 to v1.7)",
+  "headline": "Skate 1 Android Port Changelog (v1.0 to v1.8)",
   "dateModified": "2026-12-25",
   "url": "https://sujshsj.github.io/skate1-android-recomp/changelog.html",
   "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
@@ -92,7 +92,7 @@
       <div class="container narrow">
         <p class="breadcrumbs"><a href="./index.html">Home</a> / <span>Changelog</span></p>
         <p class="eyebrow">Release History</p>
-        <h1>Skate 1 Android Changelog (v1.0 → v1.7)</h1>
+        <h1>Skate 1 Android Changelog (v1.0 → v1.8)</h1>
         <p class="page-lead">
           Full engineering changelog tracking every bring-up fix, stub discovery, Adreno 619 optimization, and Android UI improvement for <code>org.rexglue.skate1</code>.
         </p>
@@ -101,8 +101,15 @@
 
     <section class="section-plain">
       <div class="container narrow prose">
+        <h2>v1.8 (<code>versionCode 9</code>) — 2026-12-25</h2>
+        <p><a href="https://github.com/sujshsj/skate1-android-recomp/releases/tag/v1.8" rel="noopener">GitHub Release</a> · <a href="https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk" rel="noopener">Download APK (29.8 MB)</a> · <a href="https://drive.google.com/file/d/1w8MXc47vcM1NQdUvaIcoMKR30xp_rt3L/view?usp=drivesdk" rel="noopener">Download ZIP (29.5 MB)</a></p>
+        <ul>
+          <li>Added <strong><code>IG: @yoru.no.soul</code></strong> feedback button beside <strong>EXPORT LOGS</strong> in <code>LauncherActivity.java</code> (opens the Instagram app directly or falls back to the browser) so users can DM errors, black screens, or <code>RexPerf</code> logs.</li>
+          <li>Added feedback hint line under launcher paths. Same v2 signing certificate for seamless in-place updates; native libraries unchanged from <code>v1.7</code>.</li>
+        </ul>
+
         <h2>v1.7 (<code>versionCode 8</code>) — 2026-12-24</h2>
-        <p><a href="https://github.com/sujshsj/skate1-android-recomp/releases/tag/v1.7" rel="noopener">GitHub Release</a> · <a href="https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk" rel="noopener">Download APK (29.8 MB)</a> · <a href="https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk" rel="noopener">Download ZIP (29.5 MB)</a></p>
+        <p><a href="https://github.com/sujshsj/skate1-android-recomp/releases/tag/v1.7" rel="noopener">GitHub Release</a> · <a href="https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk" rel="noopener">Archived v1.7 ZIP (29.5 MB)</a></p>
         <ul>
           <li>Replaced the no-op <code>TryResolveCopyDirectly</code> stub with real <code>vulkan_direct_resolve_fast32</code> compute resolves (1x/2x/4x MSAA owners for 32bpp color &amp; D24S8 depth).</li>
           <li>Added <code>vulkan_deferred_resolve_clears</code> to replay resolve clears inside the next guest render pass (<code>vkCmdClearAttachments</code>).</li>
@@ -178,7 +185,7 @@
             <em>Compare tech →</em>
           </a>
           <a class="guide-card" href="./changelog.html">
-            <strong>Changelog (v1.0 → v1.7)</strong>
+            <strong>Changelog (v1.0 → v1.8)</strong>
             <span>Every crash fix, stub table, GPU fast path, and pacing update.</span>
             <em>See release history →</em>
           </a>

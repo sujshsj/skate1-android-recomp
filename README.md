@@ -1,7 +1,7 @@
 # Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 APK)
 
-[![Download APK v1.7](https://img.shields.io/badge/Download%20APK-v1.7%20(29.8%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
-[![Download ZIP v1.7](https://img.shields.io/badge/Download%20ZIP-Bundle%20(29.5%20MB)-2D7D9A?style=for-the-badge&logo=files&logoColor=white)](https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk)
+[![Download APK v1.8](https://img.shields.io/badge/Download%20APK-v1.8%20(29.8%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
+[![Download ZIP v1.8](https://img.shields.io/badge/Download%20ZIP-Bundle%20(29.5%20MB)-2D7D9A?style=for-the-badge&logo=files&logoColor=white)](https://drive.google.com/file/d/1w8MXc47vcM1NQdUvaIcoMKR30xp_rt3L/view?usp=drivesdk)
 [![Website](https://img.shields.io/badge/Download%20Page-GitHub%20Pages-24292F?style=for-the-badge&logo=github)](https://sujshsj.github.io/skate1-android-recomp/)
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/ndk)
@@ -10,19 +10,19 @@
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](./LICENSE)
 [![Instagram](https://img.shields.io/badge/Feedback%20%2F%20DM-%40yoru.no.soul-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/yoru.no.soul/)
 
-**Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes on-screen Xbox 360 Flick-It controls, live FPS/frame-time counter, Adreno 619 / Snapdragon GPU optimizations, and a full in-app graphics settings menu.
+**Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes on-screen Xbox 360 Flick-It controls, live FPS/frame-time counter, Adreno 619 / Snapdragon GPU optimizations, a full in-app graphics settings menu, and a built-in `IG: @yoru.no.soul` feedback button.
 
 > **Legal Notice:** This repository, APK, and ZIP contain **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of **Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`)** to build or play.
 
 ---
 
-## Quick Download & Install (Skate 1 APK v1.7)
+## Quick Download & Install (Skate 1 APK v1.8)
 
 | Download | Size | SHA-256 |
 | --- | --- | --- |
-| **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.8 MB` (`31,274,902` bytes) | `1ccf14ee1ac3e8076575516fb21cef4e8df63a497581743293e746a05d0f6e92` |
-| **[Download `Skate_1-android-v1.7.zip` (APK + Install Guide + SHA-256)](https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk)** | `29.5 MB` (`30,897,588` bytes) | `4154882e3518a5925c9d99d2b9df62ea31600fa2efce9826d91402324e753ab1` |
-| **[Download Page (GitHub Pages)](https://sujshsj.github.io/skate1-android-recomp/)** | Clean web download & FAQ | [GitHub Release `v1.7`](https://github.com/sujshsj/skate1-android-recomp/releases/latest) |
+| **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.8 MB` (`31,275,842` bytes) | `73da6bcc0534b4e1ab45bfdeeada53b0b1be6a6b8e17b74833a4b927f69596a7` |
+| **[Download `Skate_1-android-v1.8.zip` (APK + Install Guide + SHA-256)](https://drive.google.com/file/d/1w8MXc47vcM1NQdUvaIcoMKR30xp_rt3L/view?usp=drivesdk)** | `29.5 MB` (`30,886,502` bytes) | `37cf0dfd322fb99b8f6717ea840810f50ea79d0b398fccf6b269e82d48a7b885` |
+| **[Download Page (GitHub Pages)](https://sujshsj.github.io/skate1-android-recomp/)** | Clean web download & FAQ | [GitHub Release `v1.8`](https://github.com/sujshsj/skate1-android-recomp/releases/latest) |
 
 **3-Step Setup:**
 1. Download & install `Skate_1-android.apk` (Android 11+ / ARM64 / Vulkan required). If updating from an older build, **install over it without uninstalling** to keep your game data.
@@ -42,7 +42,7 @@ Full searchable documentation is hosted on **[sujshsj.github.io/skate1-android-r
 | **[Controls & Gamepad](https://sujshsj.github.io/skate1-android-recomp/controls.html)** | On-screen Xbox 360 Flick-It touch layout, opacity/hide toggles, Bluetooth & USB pads |
 | **[Troubleshooting & `RexPerf`](https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html)** | Black screen fixes, HyperOS 120 Hz pacing, lag diagnosis, log export steps |
 | **[Recompilation vs Emulator](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)** | How native static recompilation differs from XenDroid, aX360e, and Xenia on Android |
-| **[Changelog](https://sujshsj.github.io/skate1-android-recomp/changelog.html)** | Release history from initial Android boot through `v1.7` mobile GPU optimizations |
+| **[Changelog](https://sujshsj.github.io/skate1-android-recomp/changelog.html)** | Release history from initial Android boot through `v1.8` in-app feedback update |
 
 Want to report a bug or share device FPS results? See [`CONTRIBUTING.md`](./CONTRIBUTING.md), open a **[Bug Report](./.github/ISSUE_TEMPLATE/bug_report.yml)**, or submit a **[Device Performance Report](./.github/ISSUE_TEMPLATE/device_report.yml)**.
 
