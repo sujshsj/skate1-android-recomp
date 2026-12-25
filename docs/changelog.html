@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Skate 1 Android Changelog — v1.0 to v1.7 Release Notes</title>
+  <meta name="description" content="Full release history for Skate 1 Android Port (v1.0 through v1.7): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
+  <meta name="keywords" content="Skate 1 Android changelog, Skate 1 v1.7 release notes, Skate 1 Android updates, ReXGlue Skate 1 fixes">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0d1014">
+  <link rel="canonical" href="https://sujshsj.github.io/skate1-android-recomp/changelog.html">
+
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Skate 1 Android Port">
+  <meta property="og:title" content="Skate 1 Android Changelog — v1.0 to v1.7 Release Notes">
+  <meta property="og:description" content="Full release history for Skate 1 Android Port (v1.0 through v1.7): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
+  <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/changelog.html">
+  <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 Vulkan)">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Skate 1 Android Changelog — v1.0 to v1.7 Release Notes">
+  <meta name="twitter:description" content="Full release history for Skate 1 Android Port (v1.0 through v1.7): crash fixes, 310 missing stubs, Direct Fast32 Resolve, deferred clears, and TouchPadView updates.">
+  <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Changelog",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/changelog.html"
+    }
+  ]
+}
+</script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Skate 1 Android Port Changelog (v1.0 to v1.7)",
+  "dateModified": "2026-12-25",
+  "url": "https://sujshsj.github.io/skate1-android-recomp/changelog.html",
+  "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
+  "description": "Release notes and engineering history for Skate 1 Android Port."
+}
+</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="Skate 1 Android Port home">
+        <span class="brand-mark" aria-hidden="true">S1</span>
+        <span class="brand-name">Skate 1 Android</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="./index.html" data-nav>Home</a>
+        <a href="./install.html" data-nav>Install</a>
+        <a href="./settings.html" data-nav>Settings</a>
+        <a href="./controls.html" data-nav>Controls</a>
+        <a href="./troubleshooting.html" data-nav>Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html" data-nav>Recomp vs Emulator</a>
+        <a href="./changelog.html" data-nav>Changelog</a>
+        <a class="nav-github" href="https://github.com/sujshsj/skate1-android-recomp" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container narrow">
+        <p class="breadcrumbs"><a href="./index.html">Home</a> / <span>Changelog</span></p>
+        <p class="eyebrow">Release History</p>
+        <h1>Skate 1 Android Changelog (v1.0 → v1.7)</h1>
+        <p class="page-lead">
+          Full engineering changelog tracking every bring-up fix, stub discovery, Adreno 619 optimization, and Android UI improvement for <code>org.rexglue.skate1</code>.
+        </p>
+      </div>
+    </section>
+
+    <section class="section-plain">
+      <div class="container narrow prose">
+        <h2>v1.7 (<code>versionCode 8</code>) — 2026-12-24</h2>
+        <p><a href="https://github.com/sujshsj/skate1-android-recomp/releases/tag/v1.7" rel="noopener">GitHub Release</a> · <a href="https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk" rel="noopener">Download APK (29.8 MB)</a> · <a href="https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk" rel="noopener">Download ZIP (29.5 MB)</a></p>
+        <ul>
+          <li>Replaced the no-op <code>TryResolveCopyDirectly</code> stub with real <code>vulkan_direct_resolve_fast32</code> compute resolves (1x/2x/4x MSAA owners for 32bpp color &amp; D24S8 depth).</li>
+          <li>Added <code>vulkan_deferred_resolve_clears</code> to replay resolve clears inside the next guest render pass (<code>vkCmdClearAttachments</code>).</li>
+          <li>Added <code>vulkan_robust_buffer_access</code> toggle (<code>false</code> in ULTRA 60 FPS and BALANCED, <code>true</code> in QUALITY).</li>
+          <li>Added <code>vulkan_skip_inert_no_pixel_draws</code> and <code>vulkan_reuse_unchanged_draw_bindings</code>.</li>
+          <li>Fixed <code>VulkanSharedMemory::Usage::kComputeWrite</code> access mask (<code>VK_ACCESS_SHADER_READ_BIT</code> → <code>VK_ACCESS_SHADER_WRITE_BIT</code>).</li>
+          <li>Capped VBlank catch-up bursts in <code>graphics_system.cpp</code> and switched defaults to <code>fifo_relaxed</code> (<code>vsync=true</code>) with one-time v1.7 migration.</li>
+          <li>Isolated the live FPS counter into a tiny <code>WRAP_CONTENT</code> <code>TextView</code> (removed full-screen <code>TouchPadView$2</code> invalidations) and added explicit 60 Hz <code>preferredDisplayModeId</code> selection.</li>
+          <li>Added 3-second <code>RexPerf</code> logcat telemetry (active even when <code>log_level=error</code>).</li>
+          <li><em>Status:</em> Passed Linux <code>llvmpipe</code> smoke test (<code>skate1_008.log</code>, 0 errors, 17 pipelines). Real Adreno 619 FPS awaiting on-device re-test.</li>
+        </ul>
+
+        <h2>v1.6 (<code>versionCode 7</code>) — 2026-12-24</h2>
+        <ul>
+          <li>Fixed v1.5 phone abort at 151 s (<code>0x8242B3E0</code>) by adding 310 missing standalone <code>blr</code> stubs.</li>
+          <li>Fixed <code>set_affinity_mask</code> in <code>threading_posix.cpp</code> to use cached <code>android_tid_</code> and guard against <code>State::kFinished</code>.</li>
+          <li>Added lock-free FPS + frame-time JNI (<code>nativeGetFps</code>, <code>nativeGetFrameMs</code>) in <code>vulkan_presenter.cpp</code>.</li>
+          <li>Added <code>AppSettings.java</code> &amp; <code>SettingsDialogHelper.java</code> (3 presets, 30 options) and launcher quick toggles.</li>
+        </ul>
+
+        <h2>v1.5 (<code>versionCode 6</code>) — 2026-12-24</h2>
+        <ul>
+          <li>Upgraded <code>TouchPadView.java</code> &amp; <code>touchpad.txt</code> with dual visible sticks, floating right stick, colored A/B/X/Y, triggers/bumpers, D-Pad, and zero-allocation drawing.</li>
+          <li>Added <code>SurfaceHolder.setFixedSize()</code> resolution presets (<code>480p</code>, <code>540p</code>, <code>720p</code>, <code>native</code>).</li>
+          <li>Tuned base <code>args.txt</code> for Adreno 619.</li>
+        </ul>
+
+        <h2>v1.4 (<code>versionCode 5</code>) — 2026-12-24</h2>
+        <ul>
+          <li>Fixed black-screen heap-lock deadlock via <code>non_argument_as_local = false</code> in <code>skate1_config.toml</code>.</li>
+          <li>Added <code>0x825EED88</code>, <code>0x82BEB570</code>/<code>0x82BEB578</code>, ~143 <code>bctr</code>-preceded vtable entries (+ 2 switch tables), and 191 callback functions.</li>
+          <li>Fixed shutdown <code>SIGABRT</code> via cached <code>android_tid_</code> in <code>threading_posix.cpp</code>.</li>
+          <li>Added silent audio fallback pacing loop in <code>sdl_audio_driver.cpp</code>. First full boot on Xiaomi <code>25057RN09I</code> / Adreno 619.</li>
+        </ul>
+
+        <h2>v1.0 – v1.3</h2>
+        <ul>
+          <li>Bring-up fixes for codegen CRT/thunks, <code>memfd_create</code> fallback, W^X <code>PROT_EXEC</code> strip, <code>SetPriority</code>, <code>MAP_FIXED_NOREPLACE</code>, and ARM64 exception handler.</li>
+          <li>Fixed Adreno 619 <code>Graphics presentation setup failed: C0000001</code> by making <code>VK_EXT_debug_utils</code> optional.</li>
+          <li>Added <code>REX_CRASH_LOG</code>, fixed <code>log_dir</code>, and added <strong>EXPORT LOGS</strong> to <code>Download/</code>.</li>
+        </ul>
+      </div>
+    </section>
+
+
+    <section class="section">
+      <div class="container">
+        <h2>Explore Guides</h2>
+        <div class="guide-grid">
+          <a class="guide-card" href="./install.html">
+            <strong>Install &amp; Setup Guide</strong>
+            <span>Required PAL 45410813 files, folder import, Play Protect, and safe updates.</span>
+            <em>Read guide →</em>
+          </a>
+          <a class="guide-card" href="./settings.html">
+            <strong>Best Settings &amp; 60 FPS</strong>
+            <span>All 35 options, ULTRA 60 FPS preset, and Adreno 619 / Snapdragon tuning.</span>
+            <em>Tune performance →</em>
+          </a>
+          <a class="guide-card" href="./controls.html">
+            <strong>Flick-It Controls &amp; Gamepads</strong>
+            <span>Xbox 360 touch layout, floating right stick, and Bluetooth/USB controllers.</span>
+            <em>View button map →</em>
+          </a>
+          <a class="guide-card" href="./troubleshooting.html">
+            <strong>Troubleshooting &amp; RexPerf</strong>
+            <span>Fix crashes, lag spikes, audio issues, and export diagnostic logs.</span>
+            <em>Solve issues →</em>
+          </a>
+          <a class="guide-card" href="./recompilation-vs-emulator.html">
+            <strong>Recompilation vs Emulator</strong>
+            <span>How native ARM64 static recomp differs from Xenia, XenDroid &amp; aX360e.</span>
+            <em>Compare tech →</em>
+          </a>
+          <a class="guide-card" href="./changelog.html">
+            <strong>Changelog (v1.0 → v1.7)</strong>
+            <span>Every crash fix, stub table, GPU fast path, and pacing update.</span>
+            <em>See release history →</em>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Skate 1 Android Port</strong> is an independent, non-commercial fan port released under BSD-3-Clause. Built with
+        <a href="https://github.com/GenryTheFox0/rexglue-android" rel="noopener">ReXGlue</a>,
+        <a href="https://xenia.jp" rel="noopener">Xenia</a>, and
+        <a href="https://libsdl.org/" rel="noopener">SDL3</a>.
+        No copyrighted game files are hosted here. <em>Skate</em> is a trademark of Electronic Arts Inc.
+      </p>
+      <div class="footer-links">
+        <a href="./index.html">Download Hub</a>
+        <a href="./install.html">Install Guide</a>
+        <a href="./settings.html">Best Settings</a>
+        <a href="./controls.html">Controls &amp; Pads</a>
+        <a href="./troubleshooting.html">Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html">Recomp vs Emulator</a>
+        <a href="./changelog.html">Changelog</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md" rel="noopener">Build from Source</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/issues" rel="noopener">GitHub Issues</a>
+        <a href="./sitemap.xml">Sitemap</a>
+      </div>
+    </div>
+  </footer>
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Skate 1 Static Recompilation vs Emulator on Android (ReXGlue)</title>
+  <meta name="description" content="How Skate 1 Android Port&#x27;s native ARM64 static recompilation differs from Xenia, XenDroid, aX360e &amp; x360 Mobile — CPU overhead, GPU fast paths &amp; trade-offs.">
+  <meta name="keywords" content="Skate 1 XenDroid, Skate 1 aX360e, Skate 1 Xenia Android, x360 Mobile Skate 1, static recompilation vs emulator, ReXGlue Android">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0d1014">
+  <link rel="canonical" href="https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html">
+
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Skate 1 Android Port">
+  <meta property="og:title" content="Skate 1 Static Recompilation vs Emulator on Android (ReXGlue)">
+  <meta property="og:description" content="How Skate 1 Android Port&#x27;s native ARM64 static recompilation differs from Xenia, XenDroid, aX360e &amp; x360 Mobile — CPU overhead, GPU fast paths &amp; trade-offs.">
+  <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html">
+  <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 Vulkan)">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Skate 1 Static Recompilation vs Emulator on Android (ReXGlue)">
+  <meta name="twitter:description" content="How Skate 1 Android Port&#x27;s native ARM64 static recompilation differs from Xenia, XenDroid, aX360e &amp; x360 Mobile — CPU overhead, GPU fast paths &amp; trade-offs.">
+  <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Recomp vs Emulator",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html"
+    }
+  ]
+}
+</script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Skate 1 Static Recompilation vs Xbox 360 Emulators on Android",
+  "dateModified": "2026-12-25",
+  "url": "https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html",
+  "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
+  "description": "Technical comparison between ReXGlue static recompilation and Xbox 360 emulators like XenDroid, aX360e, and x360 Mobile on Android."
+}
+</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="Skate 1 Android Port home">
+        <span class="brand-mark" aria-hidden="true">S1</span>
+        <span class="brand-name">Skate 1 Android</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="./index.html" data-nav>Home</a>
+        <a href="./install.html" data-nav>Install</a>
+        <a href="./settings.html" data-nav>Settings</a>
+        <a href="./controls.html" data-nav>Controls</a>
+        <a href="./troubleshooting.html" data-nav>Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html" data-nav>Recomp vs Emulator</a>
+        <a href="./changelog.html" data-nav>Changelog</a>
+        <a class="nav-github" href="https://github.com/sujshsj/skate1-android-recomp" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container narrow">
+        <p class="breadcrumbs"><a href="./index.html">Home</a> / <span>Recompilation vs Emulator</span></p>
+        <p class="eyebrow">Technical Deep Dive</p>
+        <h1>Skate 1 Static Recompilation vs Emulator on Android</h1>
+        <p class="page-lead">
+          Why people searching for <strong>Skate 1 on Xenia Android, XenDroid, aX360e, or x360 Mobile</strong> see heavy CPU stutter — and how ahead-of-time <code>arm64-v8a</code> static recompilation via ReXGlue takes a fundamentally different approach.
+        </p>
+      </div>
+    </section>
+
+    <section class="section-plain">
+      <div class="container narrow prose">
+        <h2>Static Recompilation Is Not Emulation</h2>
+        <p>Traditional Xbox 360 emulators on Android (such as <strong>Xenia-derived forks like XenDroid, aX360e, or x360 Mobile</strong>) decode and JIT-translate big-endian PowerPC instructions <em>at runtime while you play</em>. That eats CPU cores, battery, and thermal headroom before the GPU even renders a frame.</p>
+        <p><strong>Skate 1 Android Port</strong> translates Skate 1's PowerPC executable (<code>default.xex</code>) ahead-of-time into C++23 using <strong>ReXGlue v0.10.0</strong>, then compiles it with Clang/NDK (<code>-O3 -march=armv8.2-a -mtune=cortex-a76</code>) directly into native <code>arm64-v8a</code> machine code (<code>libmain.so</code>).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Aspect</th><th>Static Recompilation (This Port)</th><th>Xbox 360 Emulators (XenDroid / aX360e / x360 Mobile)</th></tr></thead>
+            <tbody>
+              <tr><td>CPU Execution</td><td>Ahead-of-time native ARM64 (<code>libmain.so</code>)</td><td>Runtime PowerPC → ARM64 JIT translation</td></tr>
+              <tr><td>Game Compatibility</td><td>Single tuned title (Skate 1 PAL <code>45410813</code>)</td><td>Multi-game general compatibility</td></tr>
+              <tr><td>Per-Title Optimizations</td><td>Custom <code>skate1_config.toml</code> (713 functions/stubs, 2 switch tables, register localization)</td><td>Generic heuristics across all games</td></tr>
+              <tr><td>Graphics Translation</td><td>Vulkan <code>fbo</code> RT path with Adreno fast32 resolve &amp; deferred clears</td><td>General Xenos → Vulkan translation</td></tr>
+              <tr><td>Controls &amp; UI</td><td>Custom Skate 1 Flick-It touch overlay + live FPS badge + 35 CVar menu</td><td>Generic emulator overlay &amp; menus</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>What Still Runs Through a Runtime Layer?</h2>
+        <p>Being honest matters: static recompilation removes PowerPC CPU emulation overhead, while <strong>Xbox 360 kernel services, audio (SDL3/AAudio), and Xenos GPU commands</strong> are still translated at runtime by <code>librexruntime.so</code> and <code>librexgpu-xenos.so</code> (derived from Xenia). That is why GPU-side optimizations like <code>vulkan_direct_resolve_fast32</code>, <code>vulkan_deferred_resolve_clears</code>, and <code>vulkan_robust_buffer_access=false</code> still produce huge gains on mobile TBDR GPUs like Adreno 619.</p>
+
+        <h2>Inside <code>skate1_config.toml</code></h2>
+        <p>To boot Skate 1 reliably and run efficiently on ARM64, the public <a href="https://github.com/sujshsj/skate1-android-recomp/blob/main/skate1_config.toml" rel="noopener"><code>skate1_config.toml</code></a> documents:</p>
+        <ul>
+          <li><code>ctr_as_local</code>, <code>xer_as_local</code>, <code>reserved_as_local</code>, <code>cr_as_local</code>, and <code>non_volatile_as_local = true</code> for ARM64 register-allocation gains (with <code>non_argument_as_local = false</code> to avoid a heap-lock deadlock).</li>
+          <li><strong>6</strong> <code>.CRT$XCA..XCZ</code> static-initializer hash functions called from <code>_initterm</code> (<code>sub_82E01F40</code>).</li>
+          <li><strong>47</strong> MSVC multiple-inheritance <code>this</code>-adjustor thunks and <strong>145+</strong> <code>bctr</code>-preceded vtable entries (plus inline jump tables at <code>0x822BF1FC</code> and <code>0x828B48DC</code>).</li>
+          <li><strong>191</strong> <code>lis+addi</code> / <code>.rdata</code> callback functions and <strong>310</strong> standalone <code>blr</code> stubs (including <code>0x8242B3E0</code>).</li>
+        </ul>
+
+        <h2>Relation to Other Skate Recomp Projects</h2>
+        <p>Static recompilation exploded across the Xbox 360 community in 2026 — including <code>Skate1Recompiled</code> for PC/Steam Deck and Android ports of <em>Skate 3</em> (<code>Skate3-Mobile</code>, <code>SKATE-3-ANDROID-PORT</code>). This repository is independent and focuses specifically on bringing <strong>Skate 1 (2007, PAL <code>45410813</code>)</strong> to Android ARM64 with full source patches under BSD-3-Clause.</p>
+      </div>
+    </section>
+
+
+    <section class="section">
+      <div class="container">
+        <h2>Explore Guides</h2>
+        <div class="guide-grid">
+          <a class="guide-card" href="./install.html">
+            <strong>Install &amp; Setup Guide</strong>
+            <span>Required PAL 45410813 files, folder import, Play Protect, and safe updates.</span>
+            <em>Read guide →</em>
+          </a>
+          <a class="guide-card" href="./settings.html">
+            <strong>Best Settings &amp; 60 FPS</strong>
+            <span>All 35 options, ULTRA 60 FPS preset, and Adreno 619 / Snapdragon tuning.</span>
+            <em>Tune performance →</em>
+          </a>
+          <a class="guide-card" href="./controls.html">
+            <strong>Flick-It Controls &amp; Gamepads</strong>
+            <span>Xbox 360 touch layout, floating right stick, and Bluetooth/USB controllers.</span>
+            <em>View button map →</em>
+          </a>
+          <a class="guide-card" href="./troubleshooting.html">
+            <strong>Troubleshooting &amp; RexPerf</strong>
+            <span>Fix crashes, lag spikes, audio issues, and export diagnostic logs.</span>
+            <em>Solve issues →</em>
+          </a>
+          <a class="guide-card" href="./recompilation-vs-emulator.html">
+            <strong>Recompilation vs Emulator</strong>
+            <span>How native ARM64 static recomp differs from Xenia, XenDroid &amp; aX360e.</span>
+            <em>Compare tech →</em>
+          </a>
+          <a class="guide-card" href="./changelog.html">
+            <strong>Changelog (v1.0 → v1.7)</strong>
+            <span>Every crash fix, stub table, GPU fast path, and pacing update.</span>
+            <em>See release history →</em>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Skate 1 Android Port</strong> is an independent, non-commercial fan port released under BSD-3-Clause. Built with
+        <a href="https://github.com/GenryTheFox0/rexglue-android" rel="noopener">ReXGlue</a>,
+        <a href="https://xenia.jp" rel="noopener">Xenia</a>, and
+        <a href="https://libsdl.org/" rel="noopener">SDL3</a>.
+        No copyrighted game files are hosted here. <em>Skate</em> is a trademark of Electronic Arts Inc.
+      </p>
+      <div class="footer-links">
+        <a href="./index.html">Download Hub</a>
+        <a href="./install.html">Install Guide</a>
+        <a href="./settings.html">Best Settings</a>
+        <a href="./controls.html">Controls &amp; Pads</a>
+        <a href="./troubleshooting.html">Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html">Recomp vs Emulator</a>
+        <a href="./changelog.html">Changelog</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md" rel="noopener">Build from Source</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/issues" rel="noopener">GitHub Issues</a>
+        <a href="./sitemap.xml">Sitemap</a>
+      </div>
+    </div>
+  </footer>
+  <script src="./app.js" defer></script>
+</body>
+</html>

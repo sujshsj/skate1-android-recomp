@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Skate 1 Android Controls — Flick-It Touch &amp; Gamepad Map</title>
+  <meta name="description" content="Complete Xbox 360 button map for Skate 1 Android Port: Flick-It right stick touch controls, floating swipe tips, sensitivity options, and Bluetooth/USB gamepads.">
+  <meta name="keywords" content="Skate 1 Android controls, Skate 1 Flick-It touch controls, Xbox 360 touch layout Skate 1, Skate 1 controller support Android, SDL3 gamepad">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0d1014">
+  <link rel="canonical" href="https://sujshsj.github.io/skate1-android-recomp/controls.html">
+
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Skate 1 Android Port">
+  <meta property="og:title" content="Skate 1 Android Controls — Flick-It Touch &amp; Gamepad Map">
+  <meta property="og:description" content="Complete Xbox 360 button map for Skate 1 Android Port: Flick-It right stick touch controls, floating swipe tips, sensitivity options, and Bluetooth/USB gamepads.">
+  <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/controls.html">
+  <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 Vulkan)">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Skate 1 Android Controls — Flick-It Touch &amp; Gamepad Map">
+  <meta name="twitter:description" content="Complete Xbox 360 button map for Skate 1 Android Port: Flick-It right stick touch controls, floating swipe tips, sensitivity options, and Bluetooth/USB gamepads.">
+  <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Controls & Gamepads",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/controls.html"
+    }
+  ]
+}
+</script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Skate 1 Android Controls \u2014 Flick-It Touch Layout & Gamepads",
+  "dateModified": "2026-12-25",
+  "url": "https://sujshsj.github.io/skate1-android-recomp/controls.html",
+  "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
+  "description": "Button layout and customization guide for Skate 1 Android touch controls and physical SDL3 controllers."
+}
+</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="Skate 1 Android Port home">
+        <span class="brand-mark" aria-hidden="true">S1</span>
+        <span class="brand-name">Skate 1 Android</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="./index.html" data-nav>Home</a>
+        <a href="./install.html" data-nav>Install</a>
+        <a href="./settings.html" data-nav>Settings</a>
+        <a href="./controls.html" data-nav>Controls</a>
+        <a href="./troubleshooting.html" data-nav>Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html" data-nav>Recomp vs Emulator</a>
+        <a href="./changelog.html" data-nav>Changelog</a>
+        <a class="nav-github" href="https://github.com/sujshsj/skate1-android-recomp" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container narrow">
+        <p class="breadcrumbs"><a href="./index.html">Home</a> / <span>Controls &amp; Gamepads</span></p>
+        <p class="eyebrow">Input &amp; Flick-It Layout</p>
+        <h1>Skate 1 Android Controls — Touch &amp; Gamepads</h1>
+        <p class="page-lead">
+          Full Xbox 360 Flick-It button layout mapped directly to Skate 1 actions (<code>touchpad.txt</code>), zero-allocation custom overlay (<code>TouchPadView.java</code>), and plug-and-play Bluetooth/USB controller support via SDL3.
+        </p>
+      </div>
+    </section>
+
+    <section class="section-plain">
+      <div class="container narrow prose">
+        <h2>Xbox 360 Button Map for Skate 1</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Xbox 360 Input</th><th>Skate 1 Action</th><th>Touch Overlay Placement</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Left Stick</strong></td><td>Move / Steer / Lean</td><td>Always-visible bottom-left stick (<code>MOVE</code>)</td></tr>
+              <tr><td><strong>Right Stick</strong></td><td>Flick-It Tricks (Ollie, Kickflip, Shuvit, Grinds)</td><td>Always-visible bottom-right stick (<code>FLICK</code>) + floating swipe anywhere on the open right half</td></tr>
+              <tr><td><strong>A</strong> (Green)</td><td>Push R (right foot / goofy/regular push)</td><td>Right face cluster</td></tr>
+              <tr><td><strong>X</strong> (Blue)</td><td>Push L (left foot push)</td><td>Right face cluster</td></tr>
+              <tr><td><strong>B</strong> (Red)</td><td>Brake / Powerslide / Cancel</td><td>Right face cluster</td></tr>
+              <tr><td><strong>Y</strong> (Yellow)</td><td>Challenge / Interact</td><td>Right face cluster</td></tr>
+              <tr><td><strong>LT / RT</strong></td><td>Grab L / Grab R</td><td>Upper left / upper right triggers</td></tr>
+              <tr><td><strong>LB / RB</strong></td><td>Session Marker / Gesture</td><td>Upper left / upper right bumpers</td></tr>
+              <tr><td><strong>L3 / R3</strong></td><td>Camera / Trick modifier</td><td>Dedicated thumb pills beside sticks</td></tr>
+              <tr><td><strong>D-Pad</strong></td><td>Menu navigation / Camera / Emotes</td><td>Left cluster beside Left Stick</td></tr>
+              <tr><td><strong>BACK / START</strong></td><td>Map / Pause</td><td>Top center bar</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Touch Control Customization Options</h2>
+        <p>Every layout preference is saved in <code>SharedPreferences</code> under <strong>SETTINGS → XBOX 360 TOUCH CONTROLS</strong>:</p>
+        <ul>
+          <li><strong>On-Screen Xbox Pad:</strong> Toggle <code>ON</code> or <code>OFF</code> (in v1.7, turning the pad <code>OFF</code> does not mount <code>TouchPadView</code> at all, saving touch/draw overhead when using a physical controller).</li>
+          <li><strong>Right Stick (Flick-It) Sensitivity:</strong> Choose <code>0.8x</code> Smooth, <code>1.0x</code> Normal, <code>1.25x</code> Fast, or <code>1.5x</code> Turbo to dial in crisp ollies and flip tricks.</li>
+          <li><strong>Button Size &amp; Opacity:</strong> Scale controls (<code>Small 0.85x</code>, <code>Normal 1.0x</code>, <code>Large 1.15x</code>) and adjust transparency (<code>88%</code>, <code>58%</code>, <code>34%</code>) directly from the in-game <code>OP</code> pill.</li>
+          <li><strong>Haptics &amp; Action Labels:</strong> Toggle button vibration and Skate 1 text hints (Push / Brake / Grab / FLICK).</li>
+        </ul>
+
+        <h2>Floating Right Stick Tip for Flick-It Combos</h2>
+        <p>On a phone screen, pulling down and flicking straight up on a small circle can feel tight. <code>TouchPadView</code> also supports a <strong>floating Right Stick</strong>: touch and drag anywhere on the open right half of the screen (outside the face buttons) to perform wide, reliable ollie/heelflip/tre-flip flicks without looking down.</p>
+
+        <h2>Using Bluetooth or USB Controllers</h2>
+        <p>SDL3 handles standard HID gamepads automatically — Xbox Wireless Controllers, DualSense / DualShock 4, Backbone One, Gamesir, and Kishi-style telescopic controllers work out of the box without manual mapping. Turn <strong>On-Screen Xbox Pad → OFF</strong> in the launcher to keep the viewport completely clear (your tiny live FPS badge stays visible if enabled).</p>
+      </div>
+    </section>
+
+{RELATED_BLOCK}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Skate 1 Android Port</strong> is an independent, non-commercial fan port released under BSD-3-Clause. Built with
+        <a href="https://github.com/GenryTheFox0/rexglue-android" rel="noopener">ReXGlue</a>,
+        <a href="https://xenia.jp" rel="noopener">Xenia</a>, and
+        <a href="https://libsdl.org/" rel="noopener">SDL3</a>.
+        No copyrighted game files are hosted here. <em>Skate</em> is a trademark of Electronic Arts Inc.
+      </p>
+      <div class="footer-links">
+        <a href="./index.html">Download Hub</a>
+        <a href="./install.html">Install Guide</a>
+        <a href="./settings.html">Best Settings</a>
+        <a href="./controls.html">Controls &amp; Pads</a>
+        <a href="./troubleshooting.html">Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html">Recomp vs Emulator</a>
+        <a href="./changelog.html">Changelog</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md" rel="noopener">Build from Source</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/issues" rel="noopener">GitHub Issues</a>
+        <a href="./sitemap.xml">Sitemap</a>
+      </div>
+    </div>
+  </footer>
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "Skate 1 Android Port",
+  "short_name": "Skate 1 Port",
+  "description": "Native Android ARM64 static recompilation port of Skate (2007, Xbox 360, PAL 45410813) powered by ReXGlue and Vulkan.",
+  "start_url": "/skate1-android-recomp/",
+  "scope": "/skate1-android-recomp/",
+  "display": "standalone",
+  "background_color": "#0d1014",
+  "theme_color": "#0d1014",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

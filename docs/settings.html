@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide</title>
+  <meta name="description" content="Complete Skate 1 Android v1.7 settings guide: ULTRA 60 FPS preset, Adreno 619 lag fixes, Direct Fast32 Resolve, Deferred Clears, FIFO Relaxed, and all 35 CVars.">
+  <meta name="keywords" content="Skate 1 Android best settings, Skate 1 Android lag fix, Skate 1 60 FPS Adreno 619, Snapdragon 6 Gen 3 Skate 1, ReXGlue Vulkan settings, FIFO relaxed Android">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0d1014">
+  <link rel="canonical" href="https://sujshsj.github.io/skate1-android-recomp/settings.html">
+
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Skate 1 Android Port">
+  <meta property="og:title" content="Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide">
+  <meta property="og:description" content="Complete Skate 1 Android v1.7 settings guide: ULTRA 60 FPS preset, Adreno 619 lag fixes, Direct Fast32 Resolve, Deferred Clears, FIFO Relaxed, and all 35 CVars.">
+  <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/settings.html">
+  <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 Vulkan)">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide">
+  <meta name="twitter:description" content="Complete Skate 1 Android v1.7 settings guide: ULTRA 60 FPS preset, Adreno 619 lag fixes, Direct Fast32 Resolve, Deferred Clears, FIFO Relaxed, and all 35 CVars.">
+  <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Best Settings",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/settings.html"
+    }
+  ]
+}
+</script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Best Settings for Skate 1 Android (60 FPS & Adreno 619 Tuning)",
+  "dateModified": "2026-12-25",
+  "url": "https://sujshsj.github.io/skate1-android-recomp/settings.html",
+  "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
+  "description": "Technical guide to all 35 CVars, presets, TBDR optimizations, and FIFO Relaxed pacing in Skate 1 Android Port v1.7."
+}
+</script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What is the best preset for Skate 1 on Snapdragon 6 Gen 3 / Adreno 619?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Start with ULTRA 60 FPS (540p, FIFO Relaxed, Direct Fast32 Resolve ON, Deferred Clears ON, Shader Bounds Checks OFF, Skip Inert Draws ON, Reuse Unchanged Bindings ON). Drop to 480p if needed."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why did v1.7 switch from Mailbox to FIFO Relaxed?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "vsync=false drove the guest VBlank loop at 1000 Hz and saturated the single Adreno 619 queue, causing QueueBuffer timeouts of 407\u20131671 ms. FIFO Relaxed paces both guest and swapchain cleanly at 60 Hz."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="Skate 1 Android Port home">
+        <span class="brand-mark" aria-hidden="true">S1</span>
+        <span class="brand-name">Skate 1 Android</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="./index.html" data-nav>Home</a>
+        <a href="./install.html" data-nav>Install</a>
+        <a href="./settings.html" data-nav>Settings</a>
+        <a href="./controls.html" data-nav>Controls</a>
+        <a href="./troubleshooting.html" data-nav>Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html" data-nav>Recomp vs Emulator</a>
+        <a href="./changelog.html" data-nav>Changelog</a>
+        <a class="nav-github" href="https://github.com/sujshsj/skate1-android-recomp" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container narrow">
+        <p class="breadcrumbs"><a href="./index.html">Home</a> / <span>Best Settings</span></p>
+        <p class="eyebrow">Performance &amp; 60 FPS Tuning</p>
+        <h1>Best Settings for Skate 1 Android (Adreno 619 &amp; Snapdragon)</h1>
+        <p class="page-lead">
+          Every one of the 35 real CVars and overlay settings in <code>AppSettings.java</code> explained — plus why v1.7's TBDR-friendly Vulkan fast paths and <code>FIFO Relaxed</code> pacing matter on mobile GPUs.
+        </p>
+      </div>
+    </section>
+
+    <section class="section-plain">
+      <div class="container prose">
+        <h2>One-Tap Presets Comparison</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Setting</th><th>ULTRA 60 FPS (Mid-range / Adreno 619)</th><th>BALANCED (Default)</th><th>QUALITY (Flagship)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Resolution Scale (<code>setFixedSize</code>)</td><td><code>540p</code></td><td><code>720p</code></td><td><code>native</code> (1080p)</td></tr>
+              <tr><td>Present Mode / VSync</td><td><code>fifo_relaxed</code> (<code>vsync=true</code>)</td><td><code>fifo_relaxed</code> (<code>vsync=true</code>)</td><td><code>fifo</code> (<code>vsync=true</code>)</td></tr>
+              <tr><td>Refresh Rate Target</td><td><code>60 Hz</code></td><td><code>60 Hz</code></td><td><code>60 Hz</code></td></tr>
+              <tr><td>Direct Fast32 Resolve (v1.7)</td><td><strong>ON</strong></td><td><strong>ON</strong></td><td><strong>ON</strong></td></tr>
+              <tr><td>Deferred Resolve Clears (v1.7)</td><td><strong>ON</strong></td><td><strong>ON</strong></td><td>OFF</td></tr>
+              <tr><td>Shader Bounds Checks (<code>robustBufferAccess</code>)</td><td><strong>OFF</strong></td><td><strong>OFF</strong></td><td>ON</td></tr>
+              <tr><td>Skip Inert No-PS Draws (v1.7)</td><td><strong>ON</strong></td><td><strong>ON</strong></td><td>OFF</td></tr>
+              <tr><td>Reuse Unchanged Bindings (v1.7)</td><td><strong>ON</strong></td><td><strong>ON</strong></td><td>OFF</td></tr>
+              <tr><td>64-bit Gamma RT (<code>unorm16</code>)</td><td>OFF</td><td>OFF</td><td>ON</td></tr>
+              <tr><td>Native 2x MSAA</td><td>OFF</td><td>OFF</td><td>ON</td></tr>
+              <tr><td>Anisotropic Filtering</td><td>OFF</td><td>OFF</td><td>4x</td></tr>
+              <tr><td>Occlusion Queries</td><td>OFF</td><td>OFF</td><td>ON</td></tr>
+              <tr><td>Vulkan Dynamic Rendering</td><td>OFF</td><td>OFF</td><td>OFF</td></tr>
+              <tr><td>Swapchain Pre-Clear</td><td>OFF</td><td>OFF</td><td>OFF</td></tr>
+              <tr><td>Async Shader Compile + Skip Incomplete</td><td>ON / ON</td><td>ON / ON</td><td>ON / ON</td></tr>
+              <tr><td>Texture Cache Hard Limit</td><td>384 MB</td><td>512 MB</td><td>768 MB</td></tr>
+              <tr><td>Shader Compile Threads</td><td>2</td><td>2</td><td>3</td></tr>
+              <tr><td>Clear Memory Page State</td><td>OFF</td><td>OFF</td><td>ON</td></tr>
+              <tr><td>Log Level</td><td><code>error</code></td><td><code>error</code></td><td><code>warning</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Why the 5 New v1.7 Fast Paths Matter on Adreno GPUs</h2>
+        <p>Qualcomm Adreno GPUs use tile-based deferred rendering (TBDR) with fast on-chip GMEM tile memory. Desktop-oriented Xbox 360 emulation habits hurt TBDR badly:</p>
+        <ul>
+          <li><strong>Direct Fast32 Resolve (<code>--vulkan_direct_resolve_fast32=true</code>):</strong> Upstream <code>direct_host_resolve=true</code> in <code>render_target_cache.cpp</code> was previously a stub that still ran <code>DumpRenderTargets()</code> → EDRAM buffer → copy. The real fast32 shader resolves 32bpp color and D24S8 depth directly in a single compute dispatch.</li>
+          <li><strong>Deferred Resolve Clears (<code>--vulkan_deferred_resolve_clears=true</code>):</strong> Eliminates dedicated clear render passes after each resolve by replaying clears inside the next guest render pass via <code>vkCmdClearAttachments</code>.</li>
+          <li><strong>Shader Bounds Checks OFF (<code>--vulkan_robust_buffer_access=false</code>):</strong> Disables extra per-load bounds checks on every vertex fetch and shader buffer access in the Adreno shader compiler. Turn ON only if you suspect out-of-bounds visual corruption.</li>
+          <li><strong>Skip Inert No-PS Draws (<code>--vulkan_skip_inert_no_pixel_draws=true</code>):</strong> Drops draws with no pixel shader, zero color mask, disabled depth/stencil, and no active occlusion query.</li>
+          <li><strong>Reuse Unchanged Bindings (<code>--vulkan_reuse_unchanged_draw_bindings=true</code>):</strong> Skips redundant sampler cache walks when shaders and sampler parameters match the previous draw in the same submission.</li>
+        </ul>
+
+        <h2>Why <code>FIFO Relaxed</code> Beats <code>MAILBOX</code> on Mid-Range Phones</h2>
+        <p>In v1.5–v1.6, <code>--vsync=false</code> caused ReXGlue's guest VBlank worker thread to run at <code>guest_tick_frequency / 1000</code> (1000 Hz) with an uncapped catch-up loop. Whenever a frame stalled, it fired bursts of <code>MarkVblank()</code> calls and pushed unbounded work into <code>MAILBOX</code>, starving Android's HWUI compositor on the single shared Adreno 619 queue (causing <code>QueueBuffer time out avg=407 ms, max=1671 ms</code>).</p>
+        <p>v1.7 defaults to <code>fifo_relaxed</code> (<code>--vsync=true</code>) with a catch-up burst cap, pacing both the game loop and swapchain smoothly at 60 Hz while still letting late frames flip without waiting an extra full vsync interval. On Xiaomi HyperOS 120 Hz screens, <code>GameActivity</code> also requests an explicit 60 Hz <code>preferredDisplayModeId</code>.</p>
+
+        <h2>Quick Tuning Tips by Hardware Tier</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Device Tier</th><th>Recommended Starting Point</th></tr></thead>
+            <tbody>
+              <tr><td>Entry / older Snapdragon 6xx (Adreno 619)</td><td><strong>ULTRA 60 FPS</strong>; drop Resolution Scale to <code>480p</code> if heavy scenes or menus stutter, set Shader Threads to <code>2</code>.</td></tr>
+              <tr><td>Upper mid-range (Snapdragon 7+ Gen 2/3, 870)</td><td><strong>BALANCED</strong> (<code>720p</code>) with all v1.7 fast paths ON.</td></tr>
+              <tr><td>Flagship (Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite)</td><td>Start on <strong>BALANCED</strong> (<code>720p</code>), test <code>1080p</code> native or 2x Anisotropic Filtering while watching the live FPS badge.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="callout">
+          <strong>Benchmark note:</strong> All v1.7 CVar defaults passed Linux <code>llvmpipe</code> testing (0 errors, <code>skate1_008.log</code>). Actual FPS on physical phones varies by thermals, driver version, and scene — check your live FPS badge and share <a href="./troubleshooting.html#rexperf"><code>RexPerf</code> logs</a> if a scene still lags.
+        </p>
+      </div>
+    </section>
+
+{RELATED_BLOCK}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Skate 1 Android Port</strong> is an independent, non-commercial fan port released under BSD-3-Clause. Built with
+        <a href="https://github.com/GenryTheFox0/rexglue-android" rel="noopener">ReXGlue</a>,
+        <a href="https://xenia.jp" rel="noopener">Xenia</a>, and
+        <a href="https://libsdl.org/" rel="noopener">SDL3</a>.
+        No copyrighted game files are hosted here. <em>Skate</em> is a trademark of Electronic Arts Inc.
+      </p>
+      <div class="footer-links">
+        <a href="./index.html">Download Hub</a>
+        <a href="./install.html">Install Guide</a>
+        <a href="./settings.html">Best Settings</a>
+        <a href="./controls.html">Controls &amp; Pads</a>
+        <a href="./troubleshooting.html">Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html">Recomp vs Emulator</a>
+        <a href="./changelog.html">Changelog</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md" rel="noopener">Build from Source</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/issues" rel="noopener">GitHub Issues</a>
+        <a href="./sitemap.xml">Sitemap</a>
+      </div>
+    </div>
+  </footer>
+  <script src="./app.js" defer></script>
+</body>
+</html>

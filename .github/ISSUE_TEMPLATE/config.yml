@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Download & Guides Website
+    url: https://sujshsj.github.io/skate1-android-recomp/
+    about: Check the setup guide, best settings, and troubleshooting docs before filing an issue.
+  - name: Troubleshooting & RexPerf Guide
+    url: https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html
+    about: Known crash fixes and how to export diagnostic logs.

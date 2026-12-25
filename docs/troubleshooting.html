@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Skate 1 Android Troubleshooting — Crash, Lag &amp; RexPerf Logs</title>
+  <meta name="description" content="Fix crashes, black screens, 1–2s lag spikes, HyperOS 120Hz pacing, and unregistered stub errors in Skate 1 Android Port v1.7. Guide to exporting RexPerf logs.">
+  <meta name="keywords" content="Skate 1 Android crash fix, Skate 1 Android lag fix, 0x8242B3E0 Skate 1, C0000001 Adreno 619, RexPerf logs, Skate 1 black screen Android">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0d1014">
+  <link rel="canonical" href="https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html">
+
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Skate 1 Android Port">
+  <meta property="og:title" content="Skate 1 Android Troubleshooting — Crash, Lag &amp; RexPerf Logs">
+  <meta property="og:description" content="Fix crashes, black screens, 1–2s lag spikes, HyperOS 120Hz pacing, and unregistered stub errors in Skate 1 Android Port v1.7. Guide to exporting RexPerf logs.">
+  <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html">
+  <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 Vulkan)">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Skate 1 Android Troubleshooting — Crash, Lag &amp; RexPerf Logs">
+  <meta name="twitter:description" content="Fix crashes, black screens, 1–2s lag spikes, HyperOS 120Hz pacing, and unregistered stub errors in Skate 1 Android Port v1.7. Guide to exporting RexPerf logs.">
+  <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Troubleshooting",
+      "item": "https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html"
+    }
+  ]
+}
+</script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Skate 1 Android Troubleshooting & RexPerf Diagnostics",
+  "dateModified": "2026-12-25",
+  "url": "https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html",
+  "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
+  "description": "Verified fixes and diagnostic guide for Skate 1 Android Port v1.7."
+}
+</script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How do I export crash and performance logs in Skate 1 Android?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Tap EXPORT LOGS on the launcher screen. It saves crash.log, runtime logs, and logcat (including RexPerf timing lines) to Download/skate1_log_<timestamp>.txt."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What causes a black screen or C0000001 error?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Both were fixed in earlier releases (VK_EXT_debug_utils made optional in v1.2/v1.3, non_argument_as_local=false deadlock fix in v1.4). Update to v1.7 and clear shader cache once if upgrading from a very old build."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="Skate 1 Android Port home">
+        <span class="brand-mark" aria-hidden="true">S1</span>
+        <span class="brand-name">Skate 1 Android</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="./index.html" data-nav>Home</a>
+        <a href="./install.html" data-nav>Install</a>
+        <a href="./settings.html" data-nav>Settings</a>
+        <a href="./controls.html" data-nav>Controls</a>
+        <a href="./troubleshooting.html" data-nav>Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html" data-nav>Recomp vs Emulator</a>
+        <a href="./changelog.html" data-nav>Changelog</a>
+        <a class="nav-github" href="https://github.com/sujshsj/skate1-android-recomp" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container narrow">
+        <p class="breadcrumbs"><a href="./index.html">Home</a> / <span>Troubleshooting</span></p>
+        <p class="eyebrow">Diagnostics &amp; Bug Reports</p>
+        <h1>Skate 1 Android Troubleshooting &amp; <code>RexPerf</code> Logs</h1>
+        <p class="page-lead">
+          Verified fixes for known crashes, lag spikes, black screens, and audio quirks — plus how to read the <code>RexPerf</code> millisecond timing summary exported by <strong>EXPORT LOGS</strong>.
+        </p>
+      </div>
+    </section>
+
+    <section class="section-plain">
+      <div class="container narrow prose">
+        <h2>Common Issues &amp; Solutions</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Symptom</th><th>Cause / Fix</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><strong>Severe lag / 1–2s freezes (v1.6)</strong></td>
+                <td>Upgrade to <strong>v1.7</strong> and apply <strong>ULTRA 60 FPS</strong>. v1.7 fixes the fake <code>direct_host_resolve</code> stub, adds deferred resolve clears, disables <code>robustBufferAccess</code>, stops the 1000 Hz VBlank storm, and isolates the FPS badge from <code>TouchPadView</code>.</td>
+              </tr>
+              <tr>
+                <td><strong><code>Call to invalid or unregistered function at 0x8242B3E0</code></strong></td>
+                <td>Fixed in v1.6+ by adding 310 missing standalone <code>blr</code> stubs. If a new address ever crashes later in career mode, enable <strong>Safe Call Mode (Nonfatal)</strong> in Settings and report the address on GitHub Issues with your exported log.</td>
+              </tr>
+              <tr>
+                <td><strong>Black screen after tapping PLAY (older builds)</strong></td>
+                <td>Fixed in v1.4 by setting <code>non_argument_as_local = false</code> (resolved a heap-lock deadlock) and keeping <code>vulkan_dynamic_rendering=false</code>. Also try <strong>SETTINGS → CLEAR SHADER CACHE</strong> after updating.</td>
+              </tr>
+              <tr>
+                <td><strong><code>Graphics presentation setup failed: C0000001</code></strong></td>
+                <td>Fixed in v1.2/v1.3 by making <code>VK_EXT_debug_utils</code> optional on Adreno 619 drivers. Make sure you are on v1.7.</td>
+              </tr>
+              <tr>
+                <td><strong>Game runs too hot or stays at 120 Hz on Xiaomi HyperOS</strong></td>
+                <td>Set <strong>Refresh Rate Target → 60 Hz</strong> and <strong>Present Mode → FIFO Relaxed</strong> in Settings. v1.7 also selects a matching 60 Hz <code>preferredDisplayModeId</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Corrupted graphics / missing textures</strong></td>
+                <td>Try toggling <strong>Shader Bounds Checks (Robust) → ON</strong> or <strong>Deferred Resolve Clears → OFF</strong>, and clear shader cache once.</td>
+              </tr>
+              <tr>
+                <td><strong>No game found / import fails</strong></td>
+                <td>Ensure your folder contains <code>default.xex</code> directly (not an unextracted <code>.iso</code> or nested zip) and verify Title ID <code>45410813</code> / Media ID <code>1F6E4912</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="rexperf">How to Export &amp; Read <code>RexPerf</code> Logs</h2>
+        <p>Tap <strong>EXPORT LOGS</strong> on the launcher to save <code>Download/skate1_log_&lt;timestamp&gt;.txt</code>. It bundles <code>crash.log</code>, runtime logs, and app <code>logcat</code>. Even with <code>log_level=error</code>, v1.7 emits a lightweight <code>RexPerf</code> summary every ~3 seconds:</p>
+        <pre><code>RexPerf: Swapchain: 1170x540 mode=3 minImg=3 fmt=37
+RexPerf: Present: 30.2 fps | 1170x540 mode=3 ui=0/90 | avg_ms: total=12.40 max=34.1 acq=8.10 rec=0.35 sub=1.80 prs=2.15
+RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=kind-or-64bpp) | def_clear: def=90 pass=85 standalone=5 imm=0</code></pre>
+        <ul>
+          <li><code>mode=3</code> confirms <strong>FIFO Relaxed</strong>; <code>mode=2</code> is FIFO; <code>mode=1</code> is Mailbox; <code>mode=0</code> is Immediate.</li>
+          <li><code>acq</code> / <code>rec</code> / <code>sub</code> / <code>prs</code> show exact average milliseconds spent in acquire, record, queue submit, and present.</li>
+          <li><code>ok</code> vs <code>fb</code> shows how many resolves hit the new <strong>Direct Fast32</strong> compute path vs falling back to <code>DumpRenderTargets()</code>.</li>
+          <li><code>def</code> / <code>pass</code> shows how many resolve clears were deferred and merged into the next render pass.</li>
+        </ul>
+
+        <h2>Reporting Bugs or Device Compatibility</h2>
+        <p>Open an issue on <a href="https://github.com/sujshsj/skate1-android-recomp/issues/new/choose" rel="noopener">GitHub Issues</a> using our <strong>Bug Report</strong> or <strong>Device Compatibility Report</strong> template. Include your phone model, SoC/GPU, Android version, preset used, and the exported <code>skate1_log_*.txt</code> file (never upload game files or <code>default.xex</code>).</p>
+      </div>
+    </section>
+
+
+    <section class="section">
+      <div class="container">
+        <h2>Explore Guides</h2>
+        <div class="guide-grid">
+          <a class="guide-card" href="./install.html">
+            <strong>Install &amp; Setup Guide</strong>
+            <span>Required PAL 45410813 files, folder import, Play Protect, and safe updates.</span>
+            <em>Read guide →</em>
+          </a>
+          <a class="guide-card" href="./settings.html">
+            <strong>Best Settings &amp; 60 FPS</strong>
+            <span>All 35 options, ULTRA 60 FPS preset, and Adreno 619 / Snapdragon tuning.</span>
+            <em>Tune performance →</em>
+          </a>
+          <a class="guide-card" href="./controls.html">
+            <strong>Flick-It Controls &amp; Gamepads</strong>
+            <span>Xbox 360 touch layout, floating right stick, and Bluetooth/USB controllers.</span>
+            <em>View button map →</em>
+          </a>
+          <a class="guide-card" href="./troubleshooting.html">
+            <strong>Troubleshooting &amp; RexPerf</strong>
+            <span>Fix crashes, lag spikes, audio issues, and export diagnostic logs.</span>
+            <em>Solve issues →</em>
+          </a>
+          <a class="guide-card" href="./recompilation-vs-emulator.html">
+            <strong>Recompilation vs Emulator</strong>
+            <span>How native ARM64 static recomp differs from Xenia, XenDroid &amp; aX360e.</span>
+            <em>Compare tech →</em>
+          </a>
+          <a class="guide-card" href="./changelog.html">
+            <strong>Changelog (v1.0 → v1.7)</strong>
+            <span>Every crash fix, stub table, GPU fast path, and pacing update.</span>
+            <em>See release history →</em>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Skate 1 Android Port</strong> is an independent, non-commercial fan port released under BSD-3-Clause. Built with
+        <a href="https://github.com/GenryTheFox0/rexglue-android" rel="noopener">ReXGlue</a>,
+        <a href="https://xenia.jp" rel="noopener">Xenia</a>, and
+        <a href="https://libsdl.org/" rel="noopener">SDL3</a>.
+        No copyrighted game files are hosted here. <em>Skate</em> is a trademark of Electronic Arts Inc.
+      </p>
+      <div class="footer-links">
+        <a href="./index.html">Download Hub</a>
+        <a href="./install.html">Install Guide</a>
+        <a href="./settings.html">Best Settings</a>
+        <a href="./controls.html">Controls &amp; Pads</a>
+        <a href="./troubleshooting.html">Troubleshooting</a>
+        <a href="./recompilation-vs-emulator.html">Recomp vs Emulator</a>
+        <a href="./changelog.html">Changelog</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md" rel="noopener">Build from Source</a>
+        <a href="https://github.com/sujshsj/skate1-android-recomp/issues" rel="noopener">GitHub Issues</a>
+        <a href="./sitemap.xml">Sitemap</a>
+      </div>
+    </div>
+  </footer>
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -30,8 +30,26 @@
 
 ---
 
+## Documentation & Guides
+
+Full searchable documentation is hosted on **[sujshsj.github.io/skate1-android-recomp](https://sujshsj.github.io/skate1-android-recomp/)**:
+
+| Guide | What It Covers |
+| --- | --- |
+| **[Install Guide](https://sujshsj.github.io/skate1-android-recomp/install.html)** | APK/ZIP setup, PAL `45410813` / `1F6E4912` dump verification, updating without data loss |
+| **[60 FPS Settings](https://sujshsj.github.io/skate1-android-recomp/settings.html)** | `ULTRA 60 FPS`, `BALANCED`, and `QUALITY` presets, Vulkan CVars, `args.txt` overrides |
+| **[Controls & Gamepad](https://sujshsj.github.io/skate1-android-recomp/controls.html)** | On-screen Xbox 360 Flick-It touch layout, opacity/hide toggles, Bluetooth & USB pads |
+| **[Troubleshooting & `RexPerf`](https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html)** | Black screen fixes, HyperOS 120 Hz pacing, lag diagnosis, log export steps |
+| **[Recompilation vs Emulator](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)** | How native static recompilation differs from XenDroid, aX360e, and Xenia on Android |
+| **[Changelog](https://sujshsj.github.io/skate1-android-recomp/changelog.html)** | Release history from initial Android boot through `v1.7` mobile GPU optimizations |
+
+Want to report a bug or share device FPS results? See [`CONTRIBUTING.md`](./CONTRIBUTING.md), open a **[Bug Report](./.github/ISSUE_TEMPLATE/bug_report.yml)**, or submit a **[Device Performance Report](./.github/ISSUE_TEMPLATE/device_report.yml)**.
+
+---
+
 ## Table of Contents
 
+- [Documentation & Guides](#documentation--guides)
 - [Target Title & Requirements](#target-title--requirements)
 - [Status & Verification Matrix](#status--verification-matrix)
 - [Key Features](#key-features)

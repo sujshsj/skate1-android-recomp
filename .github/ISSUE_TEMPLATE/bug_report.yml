@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a crash, black screen, graphical glitch, or lag regression in Skate 1 Android Port.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! **Never upload copyrighted game files (`default.xex`, ISOs, or extracted assets).**
+  - type: input
+    id: version
+    attributes:
+      label: App Version
+      placeholder: "v1.7 (versionCode 8)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, SoC & GPU
+      placeholder: "e.g., Xiaomi 25057RN09I / Snapdragon 6 Gen 3 / Adreno 619 / 8 GB RAM"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android Version / ROM
+      placeholder: "e.g., Android 16 (HyperOS)"
+    validations:
+      required: true
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Settings Preset Used
+      options:
+        - ULTRA 60 FPS
+        - BALANCED
+        - QUALITY
+        - Custom
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened & steps to reproduce
+      placeholder: "Describe the scene (boot, menu, typewriter name entry, free skate) and what went wrong."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Exported Log / RexPerf Snippet
+      description: Use EXPORT LOGS on the launcher and paste relevant lines (especially crash.log, RexPerf, or FATAL lines) or attach the .txt file.
+      render: text

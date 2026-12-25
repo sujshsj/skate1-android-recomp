@@ -1,0 +1,42 @@
+name: Device Compatibility Report
+description: Share your phone's FPS, preset, and playability results for Skate 1 Android Port.
+title: "[Device]: "
+labels: ["compatibility"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: App Version
+      placeholder: "v1.7"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone Model / SoC / GPU / RAM
+      placeholder: "e.g., POCO F3 / Snapdragon 870 / Adreno 650 / 8 GB"
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Playability Status
+      options:
+        - Playable (smooth)
+        - Playable with lag / drops
+        - Menus only
+        - Black screen / Crash
+    validations:
+      required: true
+  - type: input
+    id: fps
+    attributes:
+      label: Observed FPS & Preset
+      placeholder: "e.g., 35-45 FPS on ULTRA 60 FPS (540p, FIFO Relaxed)"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes & RexPerf Summary
+      description: Paste any RexPerf lines from EXPORT LOGS (optional). Never attach game files.

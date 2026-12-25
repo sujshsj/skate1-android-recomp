@@ -1,0 +1,29 @@
+# Skate 1 Android Port (v1.7)
+
+> Native Android ARM64 (`arm64-v8a`) static recompilation port of **Skate** (*Skate 1*, 2007, Xbox 360, PAL) powered by Vulkan and ReXGlue (`270de89`). Not an emulator: PowerPC code is statically recompiled ahead-of-time to C++23 and compiled to native ARM64 machine code.
+
+## Key Facts
+- Target game: Skate (2007, EA Black Box, Xbox 360, PAL)
+- Required disc IDs: Title ID `45410813`, Media ID `1F6E4912` (`default.xex`)
+- Legal policy: Zero copyrighted game assets or ROMs included. Users supply their own legally dumped game files.
+- Latest version: `v1.7` (`versionCode 8`), Android 11+ (`minSdk 30`), `arm64-v8a`, Vulkan 1.1+
+- Tested device: Xiaomi 25057RN09I — Snapdragon 6 Gen 3 (`blair`), Adreno 619 (API 1.3.128, driver `0762.40`), 8 GB RAM, Android 16 (SDK 36)
+- Verification status: Boots into menus and gameplay on Adreno 619 (v1.4–v1.6). v1.7 GPU optimizations (`vulkan_direct_resolve_fast32`, `vulkan_deferred_resolve_clears`, `vulkan_robust_buffer_access=false`, `fifo_relaxed` pacing, isolated FPS badge) passed Linux `llvmpipe` smoke test (`skate1_008.log`, 0 errors) and await real-device FPS re-test.
+
+## Downloads
+- APK (`29.8 MB`, `31,274,902` bytes): https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk
+  - SHA-256: `1ccf14ee1ac3e8076575516fb21cef4e8df63a497581743293e746a05d0f6e92`
+- ZIP Bundle (`29.5 MB`, `30,897,588` bytes, APK + `INSTALL_GUIDE.txt` + `SHA256SUMS.txt`): https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk
+  - SHA-256: `4154882e3518a5925c9d99d2b9df62ea31600fa2efce9826d91402324e753ab1`
+- GitHub Release: https://github.com/sujshsj/skate1-android-recomp/releases/tag/v1.7
+- Source Repository: https://github.com/sujshsj/skate1-android-recomp
+
+## Documentation
+- [Home & Download](https://sujshsj.github.io/skate1-android-recomp/)
+- [Install & Setup Guide](https://sujshsj.github.io/skate1-android-recomp/install.html)
+- [Best Settings & 60 FPS Tuning](https://sujshsj.github.io/skate1-android-recomp/settings.html)
+- [Xbox 360 Touch Controls & Gamepads](https://sujshsj.github.io/skate1-android-recomp/controls.html)
+- [Troubleshooting & RexPerf Logs](https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html)
+- [Static Recompilation vs Emulator (Xenia / XenDroid / aX360e)](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)
+- [Changelog (v1.0–v1.7)](https://sujshsj.github.io/skate1-android-recomp/changelog.html)
+- [Build from Source](https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md)
