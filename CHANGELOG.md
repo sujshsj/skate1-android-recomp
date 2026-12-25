@@ -2,6 +2,23 @@
 
 All notable changes to the **Skate 1 Android ARM64** static recompilation port (`org.rexglue.skate1`).
 
+## v1.9 (`versionCode 10`) — 2026-12-25
+**Full-Screen Low-Res Scaling Fix, Audio Crackle Fixes & Pro Console UI**
+- **Full-Screen Low-Resolution Fix (`GameActivity.java`)**: Diagnosed `v1.8` phone log showing `vri size:2340x1080` while `SDLSurface` shrank to `surfaceView size:1040x480` in the top-left corner because `SDLActivity` added `mSurface` with default `WRAP_CONTENT` params before `holder.setFixedSize()`. Added `FullScreenSDLSurface.onMeasure()` + explicit `RelativeLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)` so `480p`, `540p`, and `720p` stretch cleanly fullscreen via hardware display scaling.
+- **Audio Crackle & Stutter Fixes (`sdl_audio_driver.cpp`, `audio_system.cpp`, `xma_decoder.cpp`)**:
+  - Added `audio_device_sample_frames` CVar (default `1024` on Android, configurable `Auto`/`1024`/`2048`/`4096`) passed via `SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES` to prevent AAudio low-latency burst underruns.
+  - Bumped `audio_maxqframes` default from `8` → `16` (configurable `8`/`16`/`24`/`32`).
+  - Added `audio_realtime_credit_pacing` (`kMaxBankedFrames = 64.0`), `frames_available_cv_` bounded wait (up to 15 ms before splicing silence), mutex unlock before `SDL_PutAudioStreamData()`, and 32-sample anti-click fade-out/fade-in ramps on underrun transitions.
+  - Added `audio_worker_thread_priority=1` (`kAboveNormal`), raised XMA decoder worker to `kAboveNormal`, switched XMA idle sleep to `2 ms` polling, and wrapped guest audio callbacks / inline XMA kicks with FPSCR masking.
+  - Added `audio_stats` CVar and init-time `RexPerf` audio endpoint log (`dev_ch`, `dev_hz`, `dev_frames`, `req_frames`).
+- **Pro Console UI & Controls Redesign**:
+  - **`TouchPadView.java`**: Smoked-glass layered bezels, 8-way Flick-It compass notches + dynamic deflection vector line, jewel Xbox 360 A/B/X/Y domes with top specular highlight, unified rounded-cross D-Pad, tapered shoulder triggers/bumpers with active accent bar (still zero per-frame allocations).
+  - **`LauncherActivity.java`**: Centered dark console card, `READY TO PLAY` / `SETUP NEEDED` status pill, `v1.9` badge, quick `AUDIO: ON/OFF` toggle alongside `RES`/`FPS`/`PAD`/`SETTINGS`, and rose-accent `IG: @yoru.no.soul` button.
+  - **`SettingsDialogHelper.java`**: Dark rounded console sheet, active preset highlight, green/slate ON/OFF pills, section dividers, and dedicated **AUDIO · CRACKLE & STUTTER FIX** section.
+  - **`GameActivity.java`**: Monospaced dot FPS pill (`● 58 FPS · 17.2ms · 540p`).
+- **Diagnostics**: Added a dedicated filtered `logcat` section (`RexPerf`, `GameActivity`, `TouchPadView`, `AAudio`, `AudioTrack`, `SDL`, `vulkan`, `Surface`) to **EXPORT LOGS** so MIUI `InsetsSource` spam no longer pushes out `RexPerf` timing lines. Split `kind-or-64bpp` RT resolve fallback reason in `render_target_cache.cpp` into `rt-depth-on-color`, `rt-color-on-depth`, and `rt-64bpp`.
+- *Verification status:* ARM64 `librexruntime.so` and `librexgpu-xenos.so` rebuilt cleanly with zero errors; `v1.9` APK signed with exact same v2 key (`6fa36360166f1ff1fce969251f3f9f3d1e23fa1886f55bb12c4f22c09a3cd162`) and ZIP CRC verified. Needs real-device test on Xiaomi `25057RN09I` / Adreno 619 to confirm audio smoothness, fullscreen scaling, and exact FPS / `rt-*` fallback breakdown.
+
 ## v1.8 (`versionCode 9`) — 2026-12-25
 **In-App Instagram Feedback Button**
 - Added an **`IG: @yoru.no.soul`** feedback button beside **EXPORT LOGS** in `LauncherActivity.java` (opens the Instagram app directly or falls back to the browser) so players can easily DM errors, black screens, crashes, or `RexPerf` logs.

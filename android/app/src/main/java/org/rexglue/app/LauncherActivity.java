@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -36,15 +37,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-// The first screen: whether the game is installed, PLAY, and INSTALL THE GAME from a folder (the system's folder
-// picker; the files are copied into the app's own folder). Russian on a Russian phone, English elsewhere.
+// Modern dark console launcher for Skate 1 Android ARM64.
 public class LauncherActivity extends Activity {
 
     private static final int PICK_FOLDER = 1;
-    private static final int ACCENT = 0xFF7AC943;  // the green of ReXGlue's X
+    private static final int ACCENT = 0xFF7AC943;
+    private static final int BG = 0xFF0A0D13;
+    private static final int CARD = 0xFF141923;
+    private static final int BORDER = 0xFF263042;
+    private static final int MUTED = 0xFF94A3B8;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
-    private TextView mStatus, mHint;
+    private TextView mBadge, mStatus, mHint;
     private Button mPlay, mInstall;
     private ProgressBar mProgress;
     private volatile boolean mImporting;
@@ -57,75 +61,115 @@ public class LauncherActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         GameActivity.makeDirs(this);
+        AppSettings.ensureDefaults(this);
+        SharedPreferences prefs = AppSettings.prefs(this);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF0E1014);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        int pad = dp(24);
-        col.setPadding(pad, pad, pad, pad);
-        root.addView(col, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        root.setBackgroundColor(BG);
+
+        // Centered console card
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(CARD);
+        cardBg.setCornerRadius(dp(18));
+        cardBg.setStroke(dp(1), BORDER);
+        card.setBackground(cardBg);
+        card.setPadding(dp(24), dp(18), dp(24), dp(16));
+
+        // Top row: brand tag + status pill
+        LinearLayout headRow = new LinearLayout(this);
+        headRow.setOrientation(LinearLayout.HORIZONTAL);
+        headRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView verPill = pillLabel("v1.9  ·  ARM64 VULKAN", 0xFF94A3B8, 0xFF1B2230, 0xFF2D394F);
+        mBadge = pillLabel("CHECKING", ACCENT, 0xFF1E2D16, ACCENT);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlp.rightMargin = dp(8);
+        headRow.addView(verPill, vlp);
+        headRow.addView(mBadge);
+        card.addView(headRow);
 
         TextView title = text(getString(R.string.app_name), 30, Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-        TextView sub = text("Xbox 360 → Android · ReXGlue", 13, 0xFF8A93A6);
-        col.addView(sub);
+        title.setPadding(0, dp(8), 0, 0);
+        card.addView(title);
 
-        mStatus = text("", 15, 0xFFD8DEE9);
-        mStatus.setPadding(0, dp(18), 0, dp(10));
-        col.addView(mStatus);
+        TextView sub = text("Xbox 360 Static Recompilation  ·  Not an Emulator", 12, MUTED);
+        card.addView(sub);
+
+        mStatus = text("", 13, 0xFFD6DEEB);
+        mStatus.setPadding(0, dp(10), 0, dp(6));
+        card.addView(mStatus);
 
         mProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         mProgress.setMax(1000);
         mProgress.setVisibility(View.GONE);
-        col.addView(mProgress, new LinearLayout.LayoutParams(dp(360), dp(14)));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(380), dp(12));
+        plp.bottomMargin = dp(6);
+        card.addView(mProgress, plp);
 
+        // Primary CTA row
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        row.setPadding(0, dp(12), 0, 0);
+        row.setPadding(0, dp(6), 0, 0);
+
         mPlay = button(t("ИГРАТЬ", "PLAY"), true);
+        mPlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         mPlay.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)));
-        mInstall = button(t("УСТАНОВИТЬ ИГРУ", "INSTALL THE GAME"), false);
+
+        mInstall = button(t("УСТАНОВИТЬ", "INSTALL GAME"), false);
+        mInstall.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         mInstall.setOnClickListener(v -> pickFolder());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(220), dp(52));
-        lp.setMargins(dp(8), 0, dp(8), 0);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(210), dp(48));
+        lp.setMargins(dp(6), 0, dp(6), 0);
         row.addView(mPlay, lp);
-        row.addView(mInstall, new LinearLayout.LayoutParams(lp));
-        col.addView(row);
+        row.addView(mInstall, new LinearLayout.LayoutParams(dp(180), dp(48)));
+        ((LinearLayout.LayoutParams) mInstall.getLayoutParams()).setMargins(dp(6), 0, dp(6), 0);
+        card.addView(row);
 
-        AppSettings.ensureDefaults(this);
-        android.content.SharedPreferences prefs = AppSettings.prefs(this);
-
+        // Quick-toggle chip strip
         LinearLayout optRow = new LinearLayout(this);
         optRow.setOrientation(LinearLayout.HORIZONTAL);
         optRow.setGravity(Gravity.CENTER);
-        optRow.setPadding(0, dp(10), 0, 0);
+        optRow.setPadding(0, dp(12), 0, 0);
 
-        Button resBtn = button("", false);
-        Button fpsBtn = button("", false);
-        Button padBtn = button("", false);
-        Button settingsBtn = button("SETTINGS", true);
+        Button resBtn = chipButton("");
+        Button fpsBtn = chipButton("");
+        Button padBtn = chipButton("");
+        Button sndBtn = chipButton("");
+        Button settingsBtn = chipButton("SETTINGS");
+        styleChip(settingsBtn, true, true);
 
         Runnable syncQuick = () -> {
-            String r = prefs.getString(AppSettings.KEY_RES, "720p");
+            String r = prefs.getString(AppSettings.KEY_RES, "540p");
             String rLabel = "480p".equals(r) ? "480p" : ("540p".equals(r) ? "540p" : ("native".equals(r) ? "1080p" : "720p"));
             resBtn.setText("RES: " + rLabel);
+            styleChip(resBtn, true, false);
+
             boolean fpsOn = prefs.getBoolean(AppSettings.KEY_SHOW_FPS, true);
             fpsBtn.setText(fpsOn ? "FPS: ON" : "FPS: OFF");
-            String m = prefs.getString(AppSettings.KEY_TOUCH, "on");
-            padBtn.setText("off".equals(m) ? "PAD: OFF" : "PAD: ON");
+            styleChip(fpsBtn, fpsOn, false);
+
+            boolean padOn = !"off".equals(prefs.getString(AppSettings.KEY_TOUCH, "on"));
+            padBtn.setText(padOn ? "PAD: ON" : "PAD: OFF");
+            styleChip(padBtn, padOn, false);
+
+            boolean muted = prefs.getBoolean(AppSettings.KEY_AUDIO_MUTE, false);
+            sndBtn.setText(muted ? "AUDIO: OFF" : "AUDIO: ON");
+            styleChip(sndBtn, !muted, false);
         };
         syncQuick.run();
 
         resBtn.setOnClickListener(v -> {
-            String cur = prefs.getString(AppSettings.KEY_RES, "720p");
+            String cur = prefs.getString(AppSettings.KEY_RES, "540p");
             String next = "480p".equals(cur) ? "540p"
                     : ("540p".equals(cur) ? "720p" : ("720p".equals(cur) ? "native" : "480p"));
-            prefs.edit().putString(AppSettings.KEY_RES, next).apply();
+            prefs.edit().putString(AppSettings.KEY_RES, next).putString(AppSettings.KEY_ACTIVE_PRESET, "custom").apply();
             syncQuick.run();
         });
         fpsBtn.setOnClickListener(v -> {
@@ -135,53 +179,61 @@ public class LauncherActivity extends Activity {
         });
         padBtn.setOnClickListener(v -> {
             String cur = prefs.getString(AppSettings.KEY_TOUCH, "on");
-            String next = "off".equals(cur) ? "on" : "off";
-            prefs.edit().putString(AppSettings.KEY_TOUCH, next).apply();
+            prefs.edit().putString(AppSettings.KEY_TOUCH, "off".equals(cur) ? "on" : "off").apply();
+            syncQuick.run();
+        });
+        sndBtn.setOnClickListener(v -> {
+            boolean nextMuted = !prefs.getBoolean(AppSettings.KEY_AUDIO_MUTE, false);
+            prefs.edit().putBoolean(AppSettings.KEY_AUDIO_MUTE, nextMuted).apply();
             syncQuick.run();
         });
         settingsBtn.setOnClickListener(v -> SettingsDialogHelper.show(this, syncQuick));
 
-        resBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        fpsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        padBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        settingsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(122), dp(42));
-        op.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(106), dp(38));
+        op.setMargins(dp(3), 0, dp(3), 0);
         optRow.addView(resBtn, op);
         optRow.addView(fpsBtn, new LinearLayout.LayoutParams(op));
         optRow.addView(padBtn, new LinearLayout.LayoutParams(op));
-        optRow.addView(settingsBtn, new LinearLayout.LayoutParams(dp(128), dp(42)));
-        col.addView(optRow);
+        optRow.addView(sndBtn, new LinearLayout.LayoutParams(op));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(112), dp(38));
+        sp.setMargins(dp(3), 0, dp(3), 0);
+        optRow.addView(settingsBtn, sp);
+        card.addView(optRow);
 
+        // Utility row: EXPORT LOGS + Instagram feedback
         LinearLayout utilRow = new LinearLayout(this);
         utilRow.setOrientation(LinearLayout.HORIZONTAL);
         utilRow.setGravity(Gravity.CENTER);
         utilRow.setPadding(0, dp(10), 0, 0);
 
-        Button exportLogs = button(t("ЭКСПОРТ ЛОГОВ", "EXPORT LOGS"), false);
-        exportLogs.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        Button exportLogs = chipButton(t("ЭКСПОРТ ЛОГОВ", "EXPORT LOGS"));
+        styleChip(exportLogs, false, false);
         exportLogs.setOnClickListener(v -> exportLogsToDownloads());
 
-        Button igBtn = button("IG: @yoru.no.soul", false);
-        igBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        igBtn.setTextColor(0xFFF3A6B8);
+        Button igBtn = chipButton("IG: @yoru.no.soul");
+        igBtn.setTextColor(0xFFF4B4C4);
         GradientDrawable igBg = new GradientDrawable();
         igBg.setCornerRadius(dp(10));
-        igBg.setColor(0x00000000);
-        igBg.setStroke(dp(2), 0xFFE4405F);
+        igBg.setColor(0xFF23131A);
+        igBg.setStroke(dp(1), 0xFFE4405F);
         igBtn.setBackground(igBg);
         igBtn.setOnClickListener(v -> openInstagramFeedback());
 
-        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(dp(190), dp(40));
-        ulp.setMargins(dp(6), 0, dp(6), 0);
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(dp(170), dp(36));
+        ulp.setMargins(dp(5), 0, dp(5), 0);
         utilRow.addView(exportLogs, ulp);
         utilRow.addView(igBtn, new LinearLayout.LayoutParams(ulp));
-        col.addView(utilRow);
+        card.addView(utilRow);
 
-        mHint = text("", 11, 0xFF8A93A6);
-        mHint.setPadding(0, dp(14), 0, 0);
-        col.addView(mHint);
+        mHint = text("", 10, 0xFF7B879B);
+        mHint.setPadding(0, dp(10), 0, 0);
+        card.addView(mHint);
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                Math.min(dp(640), getResources().getDisplayMetrics().widthPixels - dp(28)),
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER);
+        root.addView(card, cardLp);
 
         setContentView(root);
     }
@@ -203,21 +255,24 @@ public class LauncherActivity extends Activity {
     private void refresh() {
         if (mImporting) return;
         boolean ok = installed();
-        mStatus.setText(ok ? t("Игра установлена.", "The game is installed.")
-                : t("Файлов игры нет. Нужна своя копия игры с Xbox 360, распакованная в папку (default.xex и всё рядом).",
-                    "No game files yet. You need your own copy of the Xbox 360 game, extracted to a folder (default.xex and everything beside it)."));
+        if (ok) {
+            stylePill(mBadge, "READY TO PLAY", ACCENT, 0xFF1D2D16, ACCENT);
+            mStatus.setText(t("Игра установлена. Совет: 540p + FIFO Relaxed.",
+                    "PAL 45410813 ready. Tip: 540p + Audio 2048 frames for smoothest play."));
+        } else {
+            stylePill(mBadge, "SETUP NEEDED", 0xFFF5C33B, 0xFF2D2512, 0xFFF5C33B);
+            mStatus.setText(t("Файлов игры нет. Выбери папку с default.xex.",
+                    "No game files yet. Supply your Skate 1 PAL (45410813) folder with default.xex."));
+        }
         mPlay.setEnabled(ok);
-        mPlay.setAlpha(ok ? 1f : 0.4f);
+        mPlay.setAlpha(ok ? 1f : 0.42f);
         mInstall.setEnabled(true);
         mProgress.setVisibility(View.GONE);
         String lastErr = readLastError();
-        String hint = t("Скопируй папку игры на телефон и нажми «УСТАНОВИТЬ ИГРУ», или положи её сам в\n",
-                        "Copy the game's folder to the phone and tap INSTALL THE GAME, or put it yourself into\n")
-                + GameActivity.gameDir(this).getAbsolutePath()
-                + "\nLogs: " + GameActivity.logsDir(this).getAbsolutePath()
-                + "\nFeedback / errors / black screen: Instagram @yoru.no.soul";
+        String hint = "Data: " + GameActivity.gameDir(this).getAbsolutePath()
+                + "\nErrors / black screen / audio lag? Tap EXPORT LOGS & DM @yoru.no.soul";
         if (lastErr != null) {
-            hint += "\n\nLast error: " + lastErr;
+            hint += "\nLast error: " + lastErr;
         }
         mHint.setText(hint);
     }
@@ -274,10 +329,9 @@ public class LauncherActivity extends Activity {
                     String lower = line.toLowerCase(Locale.US);
                     if (lower.contains("too few processor cores")) continue;
                     if (lower.contains("[error]") || lower.contains("[critical]")
-                            || lower.contains("fatal") || lower.contains("vulkan")
-                            || lower.contains("[warning]")) {
+                            || lower.contains("fatal")) {
                         String trimmed = line.trim();
-                        if (trimmed.length() > 160) trimmed = trimmed.substring(0, 160) + "...";
+                        if (trimmed.length() > 140) trimmed = trimmed.substring(0, 140) + "...";
                         lines.add(trimmed);
                     }
                 }
@@ -285,7 +339,7 @@ public class LauncherActivity extends Activity {
             }
         }
         if (lines.isEmpty()) return null;
-        int start = Math.max(0, lines.size() - 5);
+        int start = Math.max(0, lines.size() - 3);
         StringBuilder sb = new StringBuilder();
         for (int i = start; i < lines.size(); i++) {
             if (sb.length() > 0) sb.append('\n');
@@ -311,17 +365,40 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    private void dumpLogcat(StringBuilder sb, String title, String[] cmd) {
+        sb.append("\n=== ").append(title).append(" ===\n");
+        try {
+            Process p = Runtime.getRuntime().exec(cmd);
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    sb.append(line).append('\n');
+                }
+            }
+            p.waitFor();
+        } catch (Exception e) {
+            sb.append("(logcat unavailable: ").append(e.getMessage()).append(")\n");
+        }
+    }
+
     private void exportLogsToDownloads() {
         new Thread(() -> {
             String toastMsg;
             try {
+                SharedPreferences prefs = AppSettings.prefs(this);
                 StringBuilder sb = new StringBuilder();
-                sb.append("Skate 1 Android Log Export\n");
+                sb.append("Skate 1 Android Log Export (v1.9)\n");
                 sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
                 sb.append("Hardware: ").append(Build.HARDWARE).append(" | SoC: ").append(Build.BOARD).append('\n');
                 sb.append("Android: ").append(Build.VERSION.RELEASE)
                   .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
-                sb.append("App dir: ").append(GameActivity.logsDir(this).getAbsolutePath()).append('\n');
+                sb.append("Settings: res=").append(prefs.getString(AppSettings.KEY_RES, "540p"))
+                  .append(" present=").append(prefs.getString(AppSettings.KEY_PRESENT, "fifo_relaxed"))
+                  .append(" audio_frames=").append(prefs.getString(AppSettings.KEY_AUDIO_FRAMES, "1024"))
+                  .append(" audio_q=").append(prefs.getString(AppSettings.KEY_AUDIO_QUEUE, "16"))
+                  .append(" pace=").append(prefs.getBoolean(AppSettings.KEY_AUDIO_PACE, true))
+                  .append('\n');
 
                 File crash = new File(GameActivity.logsDir(this), "crash.log");
                 appendFile(sb, "crash.log", crash);
@@ -329,29 +406,17 @@ public class LauncherActivity extends Activity {
                 File latest = latestLogFile();
                 appendFile(sb, latest != null ? latest.getName() : "latest .log", latest);
 
-                File[] allLogs = GameActivity.logsDir(this).listFiles();
-                sb.append("\n=== Log folder contents ===\n");
-                if (allLogs != null) {
-                    for (File f : allLogs) {
-                        sb.append(f.getName()).append(" (").append(f.length()).append(" bytes)\n");
-                    }
-                }
+                // Dedicated filtered section so MIUI InsetsSource spam never hides RexPerf / Audio / Surface lines
+                dumpLogcat(sb, "logcat (RexPerf / Audio / Surface / Vulkan)", new String[] {
+                    "logcat", "-d", "-v", "time", "-s",
+                    "RexPerf:I", "GameActivity:I", "TouchPadView:I",
+                    "AAudio:V", "AAudioStream:V", "AudioTrack:V",
+                    "SDL:I", "vulkan:W", "Surface:W"
+                });
 
-                sb.append("\n=== logcat (app pid) ===\n");
-                try {
-                    Process p = Runtime.getRuntime().exec(
-                            new String[] { "logcat", "-d", "-v", "time", "-t", "250" });
-                    try (BufferedReader r = new BufferedReader(
-                            new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = r.readLine()) != null) {
-                            sb.append(line).append('\n');
-                        }
-                    }
-                    p.waitFor();
-                } catch (Exception e) {
-                    sb.append("(logcat unavailable: ").append(e.getMessage()).append(")\n");
-                }
+                dumpLogcat(sb, "logcat tail (last 600)", new String[] {
+                    "logcat", "-d", "-v", "time", "-t", "600"
+                });
 
                 String fileName = "skate1_log_" + System.currentTimeMillis() + ".txt";
                 ContentValues values = new ContentValues();
@@ -459,21 +524,70 @@ public class LauncherActivity extends Activity {
         return v;
     }
 
+    private TextView pillLabel(String s, int fg, int bgCol, int strokeCol) {
+        TextView v = new TextView(this);
+        v.setText(s);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setPadding(dp(10), dp(3), dp(10), dp(3));
+        stylePill(v, s, fg, bgCol, strokeCol);
+        return v;
+    }
+
+    private void stylePill(TextView v, String s, int fg, int bgCol, int strokeCol) {
+        v.setText(s);
+        v.setTextColor(fg);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(12));
+        gd.setColor(bgCol);
+        gd.setStroke(dp(1), strokeCol);
+        v.setBackground(gd);
+    }
+
     private Button button(String s, boolean primary) {
         Button b = new Button(this);
         b.setText(s);
         b.setAllCaps(false);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTextColor(primary ? 0xFF0E1014 : ACCENT);
+        b.setTextColor(primary ? 0xFF0A0D13 : 0xFFE2E8F0);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        if (primary) bg.setColor(ACCENT);
-        else {
-            bg.setColor(0x00000000);
-            bg.setStroke(dp(2), ACCENT);
+        bg.setCornerRadius(dp(12));
+        if (primary) {
+            bg.setColor(ACCENT);
+        } else {
+            bg.setColor(0xFF1B2230);
+            bg.setStroke(dp(1), 0xFF334155);
         }
         b.setBackground(bg);
         return b;
+    }
+
+    private Button chipButton(String s) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(6), 0, dp(6), 0);
+        return b;
+    }
+
+    private void styleChip(Button b, boolean active, boolean solid) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        if (solid) {
+            bg.setColor(0xFF263B1D);
+            bg.setStroke(dp(1), ACCENT);
+            b.setTextColor(ACCENT);
+        } else if (active) {
+            bg.setColor(0xFF182419);
+            bg.setStroke(dp(1), 0xFF4F8730);
+            b.setTextColor(0xFFB7EC93);
+        } else {
+            bg.setColor(0xFF1A202D);
+            bg.setStroke(dp(1), 0xFF2D394F);
+            b.setTextColor(0xFF94A3B8);
+        }
+        b.setBackground(bg);
     }
 }

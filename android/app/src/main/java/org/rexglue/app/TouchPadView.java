@@ -487,7 +487,7 @@ public class TouchPadView extends View implements InputManager.InputDeviceListen
         }
     }
 
-    // ---- drawing (zero allocations, zero blur shadows)
+    // ---- drawing (pro console look, zero per-frame allocations, zero blur shadows)
 
     private int alpha(int baseAlpha, float opacity) {
         return Math.max(0, Math.min(255, Math.round(baseAlpha * opacity))) << 24;
@@ -495,24 +495,24 @@ public class TouchPadView extends View implements InputManager.InputDeviceListen
 
     private static int faceRgb(int id) {
         switch (id) {
-            case A: return 0x005DCB4F;
-            case B: return 0x00E8463C;
-            case X: return 0x003D8BF0;
-            case Y: return 0x00F5C33B;
+            case A: return 0x004CD964;
+            case B: return 0x00FF453A;
+            case X: return 0x002F95F9;
+            case Y: return 0x00FFD60A;
             default: return 0x007AC943;
         }
     }
 
     private void drawFpsBadge(Canvas c) {
         if (!mShowFps) return;
-        float rad = mFpsRect.height() * 0.42f;
+        float rad = mFpsRect.height() * 0.45f;
         int accentRgb = (mCurFps >= 49.5f) ? 0x007AC943
-                : (mCurFps >= 29.5f ? 0x00F5C33B : (mCurFps > 0.1f ? 0x00E8463C : 0x009AA6B8));
-        mFill.setColor(0xB80E1218);
+                : (mCurFps >= 29.5f ? 0x00FFD60A : (mCurFps > 0.1f ? 0x00FF453A : 0x009AA6B8));
+        mFill.setColor(0xC60B0F16);
         c.drawRoundRect(mFpsRect, rad, rad, mFill);
-        mLine.setColor(0xC8000000 | accentRgb);
+        mLine.setColor(0xB8000000 | accentRgb);
         c.drawRoundRect(mFpsRect, rad, rad, mLine);
-        mText.setTextSize(0.245f * mU);
+        mText.setTextSize(0.24f * mU);
         mText.setColor(0xFF000000 | accentRgb);
         c.drawText(mFpsText, mFpsRect.centerX(),
                 mFpsRect.centerY() - (mText.descent() + mText.ascent()) * 0.5f, mText);
@@ -523,7 +523,7 @@ public class TouchPadView extends View implements InputManager.InputDeviceListen
         drawFpsBadge(c);
         if (!mPadEnabled) return;
         if (!mPadActive || !mUserVisible) {
-            drawPill(c, mToggleRect, "PAD", false, 0.62f);
+            drawPill(c, mToggleRect, "PAD", false, 0.72f);
             return;
         }
 
@@ -531,10 +531,10 @@ public class TouchPadView extends View implements InputManager.InputDeviceListen
         drawStick(c, mLeftStickX, mLeftStickY, mLeftStickR, mMoveX, mMoveY,
                 held(HOLD_LSTICK), mShowLabels ? "MOVE" : "", false, op);
         drawStick(c, mRightStickX, mRightStickY, mRightStickR, mFlickX, mFlickY,
-                held(HOLD_RSTICK) || held(HOLD_CAMERA), mShowLabels ? "FLICK" : "", true, op);
+                held(HOLD_RSTICK) || held(HOLD_CAMERA), mShowLabels ? "FLICK-IT" : "", true, op);
 
-        mFill.setColor(alpha(0x88, op) | 0x00101218);
-        c.drawRoundRect(mDpadHub, 0.08f * mU, 0.08f * mU, mFill);
+        // Unified rounded cross D-Pad backing
+        drawUnifiedDpadBase(c, op);
 
         for (int i = 0; i < mButtons.length; ++i) {
             Btn b = mButtons[i];
@@ -549,92 +549,175 @@ public class TouchPadView extends View implements InputManager.InputDeviceListen
 
         for (int id = 0; id < mHold.length; ++id) {
             if (mHold[id] != HOLD_CAMERA) continue;
-            mFill.setColor(alpha(0x38, op));
-            mLine.setColor(alpha(0xB0, op) | 0x007AC943);
+            mFill.setColor(alpha(0x36, op) | 0x000A0E14);
             c.drawCircle(mOriginX[id], mOriginY[id], mCameraR, mFill);
+            mLine.setColor(alpha(0xAA, op) | 0x007AC943);
             c.drawCircle(mOriginX[id], mOriginY[id], mCameraR, mLine);
             float dx = mPosX[id] - mOriginX[id], dy = mPosY[id] - mOriginY[id];
             float len = (float) Math.sqrt(dx * dx + dy * dy);
             if (len > mCameraR) { dx = dx / len * mCameraR; dy = dy / len * mCameraR; }
-            mFill.setColor(alpha(0xB0, op) | 0x007AC943);
-            c.drawCircle(mOriginX[id] + dx, mOriginY[id] + dy, mCameraR * 0.36f, mFill);
+            mLine.setColor(alpha(0xCC, op) | 0x007AC943);
+            c.drawLine(mOriginX[id], mOriginY[id], mOriginX[id] + dx, mOriginY[id] + dy, mLine);
+            mFill.setColor(alpha(0xD8, op) | 0x007AC943);
+            c.drawCircle(mOriginX[id] + dx, mOriginY[id] + dy, mCameraR * 0.34f, mFill);
+            mLine.setColor(alpha(0xF0, op) | 0x00FFFFFF);
+            c.drawCircle(mOriginX[id] + dx, mOriginY[id] + dy, mCameraR * 0.34f, mLine);
         }
+    }
+
+    private void drawUnifiedDpadBase(Canvas c, float op) {
+        float cx = mDpadHub.centerX(), cy = mDpadHub.centerY();
+        float arm = 1.24f * mU * mScale;
+        float halfThick = 0.44f * mU * mScale;
+        mFill.setColor(alpha(0x62, op) | 0x00080C12);
+        c.drawCircle(cx, cy, arm * 1.06f, mFill);
+        mLine.setColor(alpha(0x46, op) | 0x0094A3B8);
+        c.drawCircle(cx, cy, arm * 1.06f, mLine);
+
+        mFill.setColor(alpha(0x88, op) | 0x00131822);
+        c.drawRoundRect(cx - halfThick, cy - arm, cx + halfThick, cy + arm, 0.14f * mU, 0.14f * mU, mFill);
+        c.drawRoundRect(cx - arm, cy - halfThick, cx + arm, cy + halfThick, 0.14f * mU, 0.14f * mU, mFill);
+        mFill.setColor(alpha(0xB4, op) | 0x000C1017);
+        c.drawCircle(cx, cy, halfThick * 0.56f, mFill);
     }
 
     private void caption(Canvas c, String s, float x, float y, float op) {
         if (!mShowLabels || s.isEmpty()) return;
-        mSubText.setTextSize(0.20f * mU);
-        mSubText.setColor(alpha(0xE0, op) | 0x00000000);
-        c.drawText(s, x + 1f, y + 1f, mSubText);
-        mSubText.setColor(alpha(0xE8, op) | 0x00E8EDF5);
+        mSubText.setTextSize(0.185f * mU);
+        mSubText.setColor(alpha(0xCC, op) | 0x00000000);
+        c.drawText(s, x + 1f, y + 1.2f, mSubText);
+        mSubText.setColor(alpha(0xDD, op) | 0x00CBD5E1);
         c.drawText(s, x, y, mSubText);
     }
 
     private void drawPill(Canvas c, RectF r, String text, boolean down, float op) {
-        float rad = r.height() * 0.45f;
-        mFill.setColor(alpha(down ? 0xDD : 0x8A, op) | (down ? 0x002B3D1F : 0x0010141B));
+        float rad = r.height() * 0.5f;
+        mFill.setColor(alpha(down ? 0xE6 : 0x8A, op) | (down ? 0x00263B1D : 0x000C1119));
         c.drawRoundRect(r, rad, rad, mFill);
-        mLine.setColor(alpha(down ? 0xEE : 0x88, op) | (down ? 0x007AC943 : 0x00B8C4D6));
+        mLine.setColor(alpha(down ? 0xFF : 0x76, op) | (down ? 0x007AC943 : 0x0094A3B8));
         c.drawRoundRect(r, rad, rad, mLine);
-        mText.setTextSize(0.22f * mU);
-        mText.setColor(alpha(down ? 0xFF : 0xE0, op) | 0x00FFFFFF);
+        mText.setTextSize(0.205f * mU);
+        mText.setColor(alpha(down ? 0xFF : 0xDE, op) | 0x00F8FAFC);
         c.drawText(text, r.centerX(), r.centerY() - (mText.descent() + mText.ascent()) * 0.5f, mText);
     }
 
     private void drawKey(Canvas c, Btn b, boolean down, float op) {
         RectF r = b.rect;
-        float radius = (b.shape == SHAPE_SMALL) ? r.width() * 0.5f : 0.16f * mU;
-        mFill.setColor(alpha(down ? 0xE0 : 0x8E, op) | (down ? 0x002D4020 : 0x00101319));
-        c.drawRoundRect(r, radius, radius, mFill);
-        mLine.setColor(alpha(down ? 0xF5 : 0x92, op) | (down ? 0x007AC943 : 0x00B2BED0));
-        c.drawRoundRect(r, radius, radius, mLine);
-        mText.setTextSize(b.glyph.length() > 2 ? 0.24f * mU : 0.28f * mU);
-        mText.setColor(alpha(down ? 0xFF : 0xDE, op) | (down ? 0x00FFFFFF : 0x00D2DAE6));
-        c.drawText(b.glyph, r.centerX(), r.centerY() - (mText.descent() + mText.ascent()) * 0.5f, mText);
-        if (b.shape != SHAPE_DPAD) {
-            caption(c, b.label, r.centerX(), r.bottom + 0.27f * mU, op);
+        if (b.shape == SHAPE_DPAD) {
+            float rad = 0.14f * mU;
+            if (down) {
+                mFill.setColor(alpha(0xDC, op) | 0x007AC943);
+                c.drawRoundRect(r, rad, rad, mFill);
+            }
+            mText.setTextSize(0.27f * mU);
+            mText.setColor(alpha(down ? 0xFF : 0xD8, op) | (down ? 0x000B0F16 : 0x00CBD5E1));
+            c.drawText(b.glyph, r.centerX(), r.centerY() - (mText.descent() + mText.ascent()) * 0.5f, mText);
+            return;
         }
+        boolean isTrigger = (b.id == LT || b.id == RT);
+        float radius = (b.shape == SHAPE_SMALL) ? r.width() * 0.5f : (isTrigger ? 0.24f * mU : 0.18f * mU);
+        // Subtle drop backing for crisp separation over bright skateparks
+        mFill.setColor(alpha(0x4A, op) | 0x00000000);
+        c.drawRoundRect(r.left, r.top + 2f, r.right, r.bottom + 2.5f, radius, radius, mFill);
+
+        mFill.setColor(alpha(down ? 0xE8 : 0x92, op) | (down ? 0x0024381A : 0x000E131B));
+        c.drawRoundRect(r, radius, radius, mFill);
+        // Top highlight strip on shoulders
+        if (b.shape == SHAPE_KEY) {
+            mFill.setColor(alpha(down ? 0xEE : 0x38, op) | (down ? 0x007AC943 : 0x00FFFFFF));
+            float inset = r.width() * 0.18f;
+            float barH = Math.max(2f, r.height() * 0.09f);
+            c.drawRoundRect(r.left + inset, r.top + 2f, r.right - inset, r.top + 2f + barH, barH, barH, mFill);
+        }
+        mLine.setColor(alpha(down ? 0xFF : 0x8A, op) | (down ? 0x007AC943 : 0x0094A3B8));
+        c.drawRoundRect(r, radius, radius, mLine);
+        mText.setTextSize(b.glyph.length() > 2 ? 0.23f * mU : 0.27f * mU);
+        mText.setColor(alpha(down ? 0xFF : 0xEC, op) | 0x00F8FAFC);
+        c.drawText(b.glyph, r.centerX(), r.centerY() - (mText.descent() + mText.ascent()) * 0.5f, mText);
+        caption(c, b.label, r.centerX(), r.bottom + 0.25f * mU, op);
     }
 
     private void drawFace(Canvas c, Btn b, boolean down, float op) {
         RectF r = b.rect;
         float cx = r.centerX(), cy = r.centerY(), rad = r.width() * 0.5f;
         int rgb = faceRgb(b.id);
-        mFill.setColor(alpha(down ? 0xE8 : 0x96, op) | (down ? rgb : 0x0011141B));
+        // Outer dark bezel shadow
+        mFill.setColor(alpha(0x66, op) | 0x00000000);
+        c.drawCircle(cx, cy + 2f, rad * 1.07f, mFill);
+        // Base dome
+        mFill.setColor(alpha(down ? 0xF0 : 0x9C, op) | (down ? rgb : 0x0010151E));
         c.drawCircle(cx, cy, rad, mFill);
-        mLine.setColor(alpha(down ? 0xFF : 0xDA, op) | (down ? 0x00FFFFFF : rgb));
+        // Subtle inner color tint when idle
+        if (!down) {
+            mFill.setColor(alpha(0x2E, op) | rgb);
+            c.drawCircle(cx, cy, rad * 0.88f, mFill);
+        }
+        // Top specular glass crescent (gives console jewel feel, zero blur)
+        mFill.setColor(alpha(down ? 0x48 : 0x26, op) | 0x00FFFFFF);
+        c.drawCircle(cx, cy - rad * 0.24f, rad * 0.56f, mFill);
+        // Rim
+        mLine.setColor(alpha(down ? 0xFF : 0xDC, op) | (down ? 0x00FFFFFF : rgb));
         c.drawCircle(cx, cy, rad, mLine);
-        mText.setTextSize(rad * 0.94f);
-        mText.setColor(alpha(0xFF, op) | (down ? 0x00FFFFFF : rgb));
+        // Crisp glyph
+        mText.setTextSize(rad * 0.96f);
+        mText.setColor(alpha(0xFF, op) | (down ? 0x000A0D12 : rgb));
+        if (!down) {
+            mText.setColor(alpha(0xFF, op) | 0x00F8FAFC);
+        }
         c.drawText(b.glyph, cx, cy - (mText.descent() + mText.ascent()) * 0.5f, mText);
-        caption(c, b.label, cx, r.bottom + 0.25f * mU, op);
+        caption(c, b.label, cx, r.bottom + 0.24f * mU, op);
     }
 
     private void drawStick(Canvas c, float cx, float cy, float r, float vx, float vy,
                            boolean down, String label, boolean flickCrosshair, float op) {
-        mFill.setColor(alpha(0x52, op) | 0x000A0D12);
+        // Outer bezel ring
+        mFill.setColor(alpha(0x62, op) | 0x00080C12);
         c.drawCircle(cx, cy, r, mFill);
-        int ringRgb = flickCrosshair ? 0x007AC943 : 0x00B2BED0;
-        mLine.setColor(alpha(down ? 0xE0 : 0x94, op) | ringRgb);
+        // Inner recessed dish
+        mFill.setColor(alpha(0x3E, op) | 0x00000000);
+        c.drawCircle(cx, cy, r * 0.82f, mFill);
+
+        int ringRgb = flickCrosshair ? 0x007AC943 : 0x0094A3B8;
+        mLine.setColor(alpha(down ? 0xEE : 0x82, op) | ringRgb);
         c.drawCircle(cx, cy, r, mLine);
 
         if (flickCrosshair) {
-            mLine.setColor(alpha(0x40, op) | 0x007AC943);
-            c.drawLine(cx - r * 0.80f, cy, cx + r * 0.80f, cy, mLine);
-            c.drawLine(cx, cy - r * 0.80f, cx, cy + r * 0.80f, mLine);
+            // 8-way compass tick marks around Flick-It rim for accurate flip/ollie angles
+            mLine.setColor(alpha(0x88, op) | 0x007AC943);
+            for (int k = 0; k < 8; ++k) {
+                double ang = k * (Math.PI * 0.25);
+                float cos = (float) Math.cos(ang), sin = (float) Math.sin(ang);
+                float r0 = (k % 2 == 0) ? r * 0.78f : r * 0.86f;
+                c.drawLine(cx + cos * r0, cy + sin * r0, cx + cos * r, cy + sin * r, mLine);
+            }
+            mLine.setColor(alpha(0x34, op) | 0x007AC943);
+            c.drawLine(cx - r * 0.55f, cy, cx + r * 0.55f, cy, mLine);
+            c.drawLine(cx, cy - r * 0.55f, cx, cy + r * 0.55f, mLine);
         } else {
-            mLine.setColor(alpha(0x32, op) | 0x00B2BED0);
-            c.drawCircle(cx, cy, r * 0.55f, mLine);
+            mLine.setColor(alpha(0x32, op) | 0x00CBD5E1);
+            c.drawCircle(cx, cy, r * 0.54f, mLine);
         }
 
         float kx = cx + vx * r * 0.58f;
         float ky = cy + vy * r * 0.58f;
-        float kr = r * 0.38f;
-        mFill.setColor(alpha(down ? 0xCC : 0x7A, op) | (down ? 0x007AC943 : 0x00D0D8E4));
+        if (down && (vx * vx + vy * vy) > 0.02f) {
+            mLine.setColor(alpha(0xCC, op) | 0x007AC943);
+            c.drawLine(cx, cy, kx, ky, mLine);
+        }
+        float kr = r * 0.37f;
+        // Thumb cap shadow
+        mFill.setColor(alpha(0x64, op) | 0x00000000);
+        c.drawCircle(kx, ky + 2.5f, kr * 1.03f, mFill);
+        // Thumb cap body
+        mFill.setColor(alpha(down ? 0xE6 : 0x90, op) | (down ? 0x007AC943 : 0x001E2633));
         c.drawCircle(kx, ky, kr, mFill);
-        mLine.setColor(alpha(down ? 0xF0 : 0xA8, op) | (down ? 0x00FFFFFF : ringRgb));
+        // Concentric thumb grip ring
+        mLine.setColor(alpha(down ? 0xCC : 0x52, op) | (down ? 0x00FFFFFF : 0x00CBD5E1));
+        c.drawCircle(kx, ky, kr * 0.62f, mLine);
+        // Cap rim
+        mLine.setColor(alpha(down ? 0xFF : 0xB8, op) | (down ? 0x00FFFFFF : ringRgb));
         c.drawCircle(kx, ky, kr, mLine);
 
-        caption(c, label, cx, cy + r + 0.26f * mU, op);
+        caption(c, label, cx, cy + r + 0.25f * mU, op);
     }
 }

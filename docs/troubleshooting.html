@@ -83,7 +83,7 @@
       "name": "What causes a black screen or C0000001 error?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Both were fixed in earlier releases (VK_EXT_debug_utils made optional in v1.2/v1.3, non_argument_as_local=false deadlock fix in v1.4). Update to v1.8 and clear shader cache once if upgrading from a very old build."
+        "text": "Both were fixed in earlier releases (VK_EXT_debug_utils made optional in v1.2/v1.3, non_argument_as_local=false deadlock fix in v1.4). Update to v1.9 and clear shader cache once if upgrading from a very old build."
       }
     }
   ]
@@ -132,7 +132,7 @@
             <tbody>
               <tr>
                 <td><strong>Severe lag / 1–2s freezes (v1.6)</strong></td>
-                <td>Upgrade to <strong>v1.8</strong> and apply <strong>ULTRA 60 FPS</strong>. v1.7 fixes the fake <code>direct_host_resolve</code> stub, adds deferred resolve clears, disables <code>robustBufferAccess</code>, stops the 1000 Hz VBlank storm, and isolates the FPS badge from <code>TouchPadView</code>.</td>
+                <td>Upgrade to <strong>v1.9</strong> and apply <strong>ULTRA 60 FPS</strong>. v1.7 fixes the fake <code>direct_host_resolve</code> stub, adds deferred resolve clears, disables <code>robustBufferAccess</code>, stops the 1000 Hz VBlank storm, and isolates the FPS badge from <code>TouchPadView</code>.</td>
               </tr>
               <tr>
                 <td><strong><code>Call to invalid or unregistered function at 0x8242B3E0</code></strong></td>
@@ -144,7 +144,7 @@
               </tr>
               <tr>
                 <td><strong><code>Graphics presentation setup failed: C0000001</code></strong></td>
-                <td>Fixed in v1.2/v1.3 by making <code>VK_EXT_debug_utils</code> optional on Adreno 619 drivers. Make sure you are on v1.8.</td>
+                <td>Fixed in v1.2/v1.3 by making <code>VK_EXT_debug_utils</code> optional on Adreno 619 drivers. Make sure you are on v1.9.</td>
               </tr>
               <tr>
                 <td><strong>Game runs too hot or stays at 120 Hz on Xiaomi HyperOS</strong></td>
@@ -153,6 +153,14 @@
               <tr>
                 <td><strong>Corrupted graphics / missing textures</strong></td>
                 <td>Try toggling <strong>Shader Bounds Checks (Robust) → ON</strong> or <strong>Deferred Resolve Clears → OFF</strong>, and clear shader cache once.</td>
+              </tr>
+              <tr>
+                <td><strong>Crackling / choppy audio</strong></td>
+                <td>Fixed in <strong>v1.9</strong> with <code>audio_device_sample_frames=1024</code>, <code>audio_maxqframes=16</code>, credit pacing, anti-click ramps, and <code>kAboveNormal</code> workers. If crackling persists, open <strong>SETTINGS → Audio Buffer Size → 2048 Safe</strong> (or <code>4096 Max</code>) and <strong>Queue Frames → 24 Smooth</strong>.</td>
+              </tr>
+              <tr>
+                <td><strong>Low resolution shrinks screen to corner</strong></td>
+                <td>Fixed in <strong>v1.9</strong> by enforcing <code>MATCH_PARENT</code> and <code>FullScreenSDLSurface.onMeasure()</code> so <code>480p</code>/<code>540p</code>/<code>720p</code> stretch cleanly fullscreen on HyperOS/Android 16.</td>
               </tr>
               <tr>
                 <td><strong>No game found / import fails</strong></td>
@@ -213,7 +221,7 @@ RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=kind-or-64bpp) | def_clea
             <em>Compare tech →</em>
           </a>
           <a class="guide-card" href="./changelog.html">
-            <strong>Changelog (v1.0 → v1.8)</strong>
+            <strong>Changelog (v1.0 → v1.9)</strong>
             <span>Every crash fix, stub table, GPU fast path, and pacing update.</span>
             <em>See release history →</em>
           </a>

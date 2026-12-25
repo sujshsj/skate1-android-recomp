@@ -20,6 +20,7 @@ import android.view.SurfaceHolder;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import java.io.BufferedReader;
@@ -56,8 +57,10 @@ public class GameActivity extends SDLActivity {
     private final Map<String, String> mArgs = new LinkedHashMap<>();
     private final Handler mFpsHandler = new Handler(Looper.getMainLooper());
     private String mTouchControls = "on";
-    private String mResPreset = "720p";
-    private String mResLabel = "720p";
+    private String mResPreset = "540p";
+    private String mResLabel = "540p";
+    private int mBufferW = 0;
+    private int mBufferH = 0;
     private TextView mFpsView;
     private GradientDrawable mFpsBg;
     private float mLastFps = -1f;
@@ -75,20 +78,20 @@ public class GameActivity extends SDLActivity {
                     mLastFps = fps;
                     mLastFrameMs = ms;
                     int accent = (fps >= 49.5f) ? 0xFF7AC943
-                            : (fps >= 29.5f ? 0xFFF5C33B : (fps > 0.1f ? 0xFFE8463C : 0xFF9AA6B8));
+                            : (fps >= 29.5f ? 0xFFF5C33B : (fps > 0.1f ? 0xFFEF5350 : 0xFF9AA6B8));
                     if (fps <= 0.1f) {
-                        mFpsView.setText("-- FPS  " + mResLabel);
+                        mFpsView.setText("● -- FPS  ·  " + mResLabel);
                     } else {
-                        mFpsView.setText(String.format(Locale.US, "%d FPS  %.1fms  %s",
+                        mFpsView.setText(String.format(Locale.US, "● %d FPS  ·  %.1fms  ·  %s",
                                 Math.round(fps), ms, mResLabel));
                     }
                     mFpsView.setTextColor(accent);
                     if (mFpsBg != null) {
-                        mFpsBg.setStroke(dp(1), (0xC8 << 24) | (accent & 0x00FFFFFF));
+                        mFpsBg.setStroke(dp(1), (0xB8 << 24) | (accent & 0x00FFFFFF));
                     }
                 }
             } catch (UnsatisfiedLinkError ignored) {
-                mFpsView.setText("FPS N/A");
+                mFpsView.setText("● FPS N/A");
             }
             mFpsHandler.postDelayed(this, 500);
         }
@@ -99,24 +102,37 @@ public class GameActivity extends SDLActivity {
                 TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
+    // Keep SDLSurface filling the full display even when holder.setFixedSize() lowers the GPU buffer resolution.
+    private static final class FullScreenSDLSurface extends SDLSurface {
+        FullScreenSDLSurface(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int w = MeasureSpec.getSize(widthMeasureSpec);
+            int h = MeasureSpec.getSize(heightMeasureSpec);
+            if (w > 0 && h > 0) {
+                setMeasuredDimension(w, h);
+            } else {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        }
+    }
+
     @Override
     protected SDLSurface createSDLSurface(Context context) {
         AppSettings.ensureDefaults(context);
-        SDLSurface surface = super.createSDLSurface(context);
+        SDLSurface surface = new FullScreenSDLSurface(context);
         applyResolutionScale(surface.getHolder());
         return surface;
     }
 
     private void applyResolutionScale(SurfaceHolder holder) {
         SharedPreferences prefs = AppSettings.prefs(this);
-        String preset = prefs.getString(AppSettings.KEY_RES, "720p");
+        String preset = prefs.getString(AppSettings.KEY_RES, "540p");
         mResPreset = preset;
         mResLabel = "native".equals(preset) ? "1080p" : preset;
-        if ("native".equals(preset)) {
-            Log.i(TAG, "Surface resolution: native");
-            return;
-        }
-        int targetH = "480p".equals(preset) ? 480 : ("540p".equals(preset) ? 540 : 720);
         Point size = new Point();
         Display display = getWindowManager().getDefaultDisplay();
         if (display != null) {
@@ -124,15 +140,24 @@ public class GameActivity extends SDLActivity {
         }
         int realW = Math.max(size.x, size.y);
         int realH = Math.min(size.x, size.y);
+        mBufferW = realW;
+        mBufferH = realH;
+        if ("native".equals(preset)) {
+            Log.i("RexPerf", "Surface resolution: native (" + realW + "x" + realH + ")");
+            return;
+        }
+        int targetH = "480p".equals(preset) ? 480 : ("540p".equals(preset) ? 540 : 720);
         if (realW <= 0 || realH <= 0 || realH <= targetH) {
             return;
         }
         int scaledW = Math.round((float) realW * targetH / realH);
         scaledW = (scaledW + 1) & ~1;
         targetH = (targetH + 1) & ~1;
+        mBufferW = scaledW;
+        mBufferH = targetH;
         holder.setFixedSize(scaledW, targetH);
-        Log.i(TAG, "Surface resolution scaled: " + realW + "x" + realH + " -> " + scaledW + "x" + targetH
-                + " (preset=" + preset + ")");
+        Log.i("RexPerf", "Surface scaled: display=" + realW + "x" + realH
+                + " -> buffer=" + scaledW + "x" + targetH + " (preset=" + preset + ")");
     }
 
     private int pickBestDisplayModeId(float targetHz) {
@@ -173,7 +198,7 @@ public class GameActivity extends SDLActivity {
         makeDirs(this);
 
         SharedPreferences prefs = AppSettings.prefs(this);
-        mResPreset = prefs.getString(AppSettings.KEY_RES, "720p");
+        mResPreset = prefs.getString(AppSettings.KEY_RES, "540p");
         mResLabel = "native".equals(mResPreset) ? "1080p" : mResPreset;
         mTouchControls = prefs.getString(AppSettings.KEY_TOUCH, "on");
         mShowFps = prefs.getBoolean(AppSettings.KEY_SHOW_FPS, true);
@@ -214,6 +239,17 @@ public class GameActivity extends SDLActivity {
 
         super.onCreate(savedInstanceState);
 
+        // Force SurfaceView to occupy MATCH_PARENT so HyperOS/SurfaceFlinger upscales the reduced GPU buffer fullscreen
+        if (mSurface != null) {
+            RelativeLayout.LayoutParams fullLp = new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            fullLp.addRule(RelativeLayout.CENTER_IN_PARENT, RelativeLayout.TRUE);
+            mSurface.setLayoutParams(fullLp);
+            mSurface.requestLayout();
+            mSurface.post(() -> Log.i("RexPerf", "SurfaceView bounds=" + mSurface.getWidth() + "x"
+                    + mSurface.getHeight() + " buffer=" + mBufferW + "x" + mBufferH));
+        }
+
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mSurface != null && targetHz > 0f) {
             final float hzFinal = targetHz;
@@ -241,8 +277,9 @@ public class GameActivity extends SDLActivity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 overlay.setZ(90f);
             }
-            mLayout.addView(overlay, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            RelativeLayout.LayoutParams olp = new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            mLayout.addView(overlay, olp);
             overlay.bringToFront();
         }
 
@@ -250,17 +287,17 @@ public class GameActivity extends SDLActivity {
         if (mLayout != null && mShowFps) {
             boolean fpsRight = "right".equals(prefs.getString(AppSettings.KEY_FPS_POS, "left"));
             mFpsBg = new GradientDrawable();
-            mFpsBg.setColor(0xB80E1218);
-            mFpsBg.setCornerRadius(dp(10));
-            mFpsBg.setStroke(dp(1), 0xC89AA6B8);
+            mFpsBg.setColor(0xC60B0F16);
+            mFpsBg.setCornerRadius(dp(12));
+            mFpsBg.setStroke(dp(1), 0xB89AA6B8);
 
             mFpsView = new TextView(this);
-            mFpsView.setText("-- FPS  " + mResLabel);
+            mFpsView.setText("● -- FPS  ·  " + mResLabel);
             mFpsView.setTextColor(0xFF9AA6B8);
             mFpsView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            mFpsView.setTypeface(Typeface.DEFAULT_BOLD);
+            mFpsView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             mFpsView.setBackground(mFpsBg);
-            mFpsView.setPadding(dp(9), dp(3), dp(9), dp(3));
+            mFpsView.setPadding(dp(10), dp(4), dp(10), dp(4));
             mFpsView.setElevation(18f);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 mFpsView.setZ(120f);
@@ -268,12 +305,14 @@ public class GameActivity extends SDLActivity {
             mFpsView.setClickable(false);
             mFpsView.setFocusable(false);
 
-            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+            RelativeLayout.LayoutParams flp = new RelativeLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | (fpsRight ? Gravity.END : Gravity.START));
-            int side = dp(20);
-            flp.setMargins(side, dp(9), side, 0);
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            flp.addRule(RelativeLayout.ALIGN_PARENT_TOP, RelativeLayout.TRUE);
+            flp.addRule(fpsRight ? RelativeLayout.ALIGN_PARENT_END : RelativeLayout.ALIGN_PARENT_START,
+                    RelativeLayout.TRUE);
+            int side = dp(18);
+            flp.setMargins(side, dp(10), side, 0);
             mLayout.addView(mFpsView, flp);
             mFpsView.bringToFront();
         }

@@ -11,7 +11,8 @@ public final class AppSettings {
 
     public static final String PREFS = "skate1_prefs";
     private static final String KEY_SCHEMA_VER = "schema_ver";
-    private static final int SCHEMA_VER = 2;  // v1.7: FIFO Relaxed + fast32/deferred/robust=false
+    private static final int SCHEMA_VER = 3;  // v1.9: audio buffer/pacing crackle fixes
+    public static final String KEY_ACTIVE_PRESET = "active_preset";    // "ultra60", "balanced", "quality", "custom"
 
     // Presets: "ultra60", "balanced", "quality"
     public static final String KEY_RES = "res_preset";                 // "480p", "540p", "720p", "native"
@@ -45,8 +46,12 @@ public final class AppSettings {
     public static final String KEY_SAFE_CALL = "safe_call_nonfatal";   // bool
     public static final String KEY_LOG_LEVEL = "log_level";            // "error", "warning", "info"
 
-    // Audio
+    // Audio (v1.9 crackle/underrun fixes)
     public static final String KEY_AUDIO_MUTE = "audio_mute";          // bool
+    public static final String KEY_AUDIO_FRAMES = "audio_dev_frames";  // "0", "1024", "2048", "4096"
+    public static final String KEY_AUDIO_QUEUE = "audio_maxqframes";   // "8", "16", "24", "32"
+    public static final String KEY_AUDIO_PACE = "audio_rt_pace";       // bool
+    public static final String KEY_AUDIO_STATS = "audio_stats";        // bool
 
     // FPS Counter
     public static final String KEY_SHOW_FPS = "show_fps";              // bool
@@ -69,26 +74,36 @@ public final class AppSettings {
     public static void ensureDefaults(Context c) {
         SharedPreferences p = prefs(c);
         if (!p.contains(KEY_RES)) {
-            applyPreset(c, "balanced");
-            p.edit().putInt(KEY_SCHEMA_VER, SCHEMA_VER).apply();
-        } else if (p.getInt(KEY_SCHEMA_VER, 1) < SCHEMA_VER) {
-            // One-time v1.7 migration: enable new fast paths & switch off unpaced MAILBOX/1000Hz vblank
-            SharedPreferences.Editor e = p.edit();
-            if ("mailbox".equals(p.getString(KEY_PRESENT, "mailbox"))) {
-                e.putString(KEY_PRESENT, "fifo_relaxed");
+            applyPreset(c, "ultra60");
+        } else {
+            int ver = p.getInt(KEY_SCHEMA_VER, 1);
+            if (ver < SCHEMA_VER) {
+                SharedPreferences.Editor e = p.edit();
+                if (ver < 2) {
+                    if ("mailbox".equals(p.getString(KEY_PRESENT, "mailbox"))) {
+                        e.putString(KEY_PRESENT, "fifo_relaxed");
+                    }
+                    e.putBoolean(KEY_DIRECT_FAST32, true);
+                    e.putBoolean(KEY_DEFERRED_CLEARS, true);
+                    e.putBoolean(KEY_ROBUST_BUF, false);
+                    e.putBoolean(KEY_SKIP_INERT, true);
+                    e.putBoolean(KEY_REUSE_BINDINGS, true);
+                }
+                if (ver < 3) {
+                    e.putString(KEY_AUDIO_FRAMES, "1024");
+                    e.putString(KEY_AUDIO_QUEUE, "16");
+                    e.putBoolean(KEY_AUDIO_PACE, true);
+                    e.putBoolean(KEY_AUDIO_STATS, false);
+                }
+                e.putInt(KEY_SCHEMA_VER, SCHEMA_VER);
+                e.apply();
             }
-            e.putBoolean(KEY_DIRECT_FAST32, true);
-            e.putBoolean(KEY_DEFERRED_CLEARS, true);
-            e.putBoolean(KEY_ROBUST_BUF, false);
-            e.putBoolean(KEY_SKIP_INERT, true);
-            e.putBoolean(KEY_REUSE_BINDINGS, true);
-            e.putInt(KEY_SCHEMA_VER, SCHEMA_VER);
-            e.apply();
         }
     }
 
     public static void applyPreset(Context c, String preset) {
         SharedPreferences.Editor e = prefs(c).edit();
+        e.putString(KEY_ACTIVE_PRESET, preset);
         if ("ultra60".equals(preset)) {
             e.putString(KEY_RES, "540p");
             e.putString(KEY_PRESENT, "fifo_relaxed");
@@ -117,6 +132,10 @@ public final class AppSettings {
             e.putBoolean(KEY_SAFE_CALL, false);
             e.putString(KEY_LOG_LEVEL, "error");
             e.putBoolean(KEY_AUDIO_MUTE, false);
+            e.putString(KEY_AUDIO_FRAMES, "2048");
+            e.putString(KEY_AUDIO_QUEUE, "24");
+            e.putBoolean(KEY_AUDIO_PACE, true);
+            e.putBoolean(KEY_AUDIO_STATS, false);
         } else if ("quality".equals(preset)) {
             e.putString(KEY_RES, "native");
             e.putString(KEY_PRESENT, "fifo");
@@ -145,8 +164,12 @@ public final class AppSettings {
             e.putBoolean(KEY_SAFE_CALL, false);
             e.putString(KEY_LOG_LEVEL, "warning");
             e.putBoolean(KEY_AUDIO_MUTE, false);
+            e.putString(KEY_AUDIO_FRAMES, "1024");
+            e.putString(KEY_AUDIO_QUEUE, "16");
+            e.putBoolean(KEY_AUDIO_PACE, true);
+            e.putBoolean(KEY_AUDIO_STATS, false);
         } else {
-            // balanced (default - tuned for stable high FPS on Snapdragon 6 Gen 3 / Adreno 619)
+            // balanced
             e.putString(KEY_RES, "720p");
             e.putString(KEY_PRESENT, "fifo_relaxed");
             e.putString(KEY_REFRESH, "60");
@@ -174,6 +197,10 @@ public final class AppSettings {
             e.putBoolean(KEY_SAFE_CALL, false);
             e.putString(KEY_LOG_LEVEL, "error");
             e.putBoolean(KEY_AUDIO_MUTE, false);
+            e.putString(KEY_AUDIO_FRAMES, "1024");
+            e.putString(KEY_AUDIO_QUEUE, "16");
+            e.putBoolean(KEY_AUDIO_PACE, true);
+            e.putBoolean(KEY_AUDIO_STATS, false);
         }
         e.putInt(KEY_SCHEMA_VER, SCHEMA_VER);
         // Keep FPS counter & Xbox controls ON by default when applying preset
@@ -190,7 +217,7 @@ public final class AppSettings {
 
     public static void resetAll(Context c) {
         prefs(c).edit().clear().apply();
-        applyPreset(c, "balanced");
+        applyPreset(c, "ultra60");
     }
 
     private static void put(Map<String, String> out, String key, String val) {
@@ -265,5 +292,10 @@ public final class AppSettings {
         put(args, "invalid_call_nonfatal", String.valueOf(p.getBoolean(KEY_SAFE_CALL, false)));
         put(args, "log_level", p.getString(KEY_LOG_LEVEL, "error"));
         put(args, "audio_mute", String.valueOf(p.getBoolean(KEY_AUDIO_MUTE, false)));
+        put(args, "audio_device_sample_frames", p.getString(KEY_AUDIO_FRAMES, "1024"));
+        put(args, "audio_maxqframes", p.getString(KEY_AUDIO_QUEUE, "16"));
+        put(args, "audio_realtime_credit_pacing", String.valueOf(p.getBoolean(KEY_AUDIO_PACE, true)));
+        put(args, "audio_stats", String.valueOf(p.getBoolean(KEY_AUDIO_STATS, false)));
+        put(args, "audio_worker_thread_priority", "1");
     }
 }

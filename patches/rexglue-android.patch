@@ -1,12 +1,14 @@
 diff --git a/include/rex/audio/sdl/sdl_audio_driver.h b/include/rex/audio/sdl/sdl_audio_driver.h
-index f8949ca..5c1f072 100644
+index f8949ca..17f2eae 100644
 --- a/include/rex/audio/sdl/sdl_audio_driver.h
 +++ b/include/rex/audio/sdl/sdl_audio_driver.h
-@@ -11,9 +11,11 @@
+@@ -11,9 +11,13 @@
  
  #pragma once
  
 +#include <atomic>
++#include <condition_variable>
++#include <cstdint>
  #include <mutex>
  #include <queue>
  #include <stack>
@@ -14,11 +16,12 @@ index f8949ca..5c1f072 100644
  
  #include <rex/audio/audio_driver.h>
  #include <rex/thread.h>
-@@ -34,12 +36,15 @@ class SDLAudioDriver : public AudioDriver {
+@@ -34,12 +38,16 @@ class SDLAudioDriver : public AudioDriver {
   protected:
    static void SDLCallback(void* userdata, SDL_AudioStream* stream, int additional_amount,
                            int total_amount);
 +  void StartSilentFallback();
++  uint64_t ReleasePacedCredits(uint32_t new_credits);
  
    rex::thread::Semaphore* semaphore_ = nullptr;
  
@@ -30,6 +33,30 @@ index f8949ca..5c1f072 100644
  
    static const uint32_t frame_frequency_ = 48000;
    static const uint32_t frame_channels_ = 6;
+@@ -49,6 +57,23 @@ class SDLAudioDriver : public AudioDriver {
+   std::queue<float*> frames_queued_ = {};
+   std::stack<float*> frames_unused_ = {};
+   std::mutex frames_mutex_ = {};
++  std::condition_variable frames_available_cv_ = {};
++
++  double pace_allowance_frames_ = 8.0;
++  uint64_t pace_last_ns_ = 0;
++  uint64_t pace_deferred_credits_ = 0;
++
++  uint64_t stats_window_start_ns_ = 0;
++  uint64_t stats_last_callback_ns_ = 0;
++  uint64_t stats_max_callback_gap_ns_ = 0;
++  uint64_t stats_callbacks_ = 0;
++  uint64_t stats_frames_ = 0;
++  uint64_t stats_silence_chunks_ = 0;
++  size_t stats_queue_min_ = SIZE_MAX;
++  size_t stats_queue_max_ = 0;
++
++  float last_out_[6] = {};
++  bool had_underrun_ = false;
+ };
+ 
+ }  // namespace rex::audio::sdl
 diff --git a/include/rex/codegen/function_graph.h b/include/rex/codegen/function_graph.h
 index c64271b..c2c1898 100644
 --- a/include/rex/codegen/function_graph.h
@@ -214,21 +241,164 @@ index 0be31c4..ea18b45 100644
  
  {% if is_dll %}
  // The runtime uses this baked layout for the dispatch table. It must match the
+diff --git a/src/audio/audio_system.cpp b/src/audio/audio_system.cpp
+index 7a711a8..9a8623d 100644
+--- a/src/audio/audio_system.cpp
++++ b/src/audio/audio_system.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <algorithm>
++
+ #include <rex/assert.h>
+ #include <rex/audio/audio_driver.h>
+ #include <rex/audio/audio_system.h>
+@@ -18,6 +20,7 @@
+ #include <rex/logging.h>
+ #include <rex/math.h>
+ #include <rex/memory/ring_buffer.h>
++#include <rex/platform/fpscr.h>
+ #include <rex/stream.h>
+ #include <rex/string/buffer.h>
+ #include <rex/system/thread_state.h>
+@@ -25,8 +28,12 @@
+ #include <rex/cvar.h>
+ 
+ REXCVAR_DEFINE_INT32(
+-    audio_maxqframes, 8, "Audio",
+-    "Max buffered audio frames (range 4-64). Lower reduces latency but may cause stuttering.");
++    audio_maxqframes, 16, "Audio",
++    "Max buffered audio frames (range 2-64). Higher reduces crackling on mobile CPUs.");
++
++REXCVAR_DEFINE_INT32(audio_worker_thread_priority, 1, "Audio",
++                     "Native audio worker thread priority (-2 lowest to 2 highest).")
++    .range(-2, 2);
+ 
+ // As with normal Microsoft, there are like twelve different ways to access
+ // the audio APIs. Early games use XMA*() methods almost exclusively to touch
+@@ -44,6 +51,22 @@ namespace rex::audio {
+ 
+ namespace {
+ constexpr std::chrono::milliseconds kWorkerShutdownTimeout{500};
++
++int32_t AudioWorkerNativePriority() {
++  switch (std::clamp(REXCVAR_GET(audio_worker_thread_priority), -2, 2)) {
++    case -2:
++      return rex::thread::ThreadPriority::kLowest;
++    case -1:
++      return rex::thread::ThreadPriority::kBelowNormal;
++    case 1:
++      return rex::thread::ThreadPriority::kAboveNormal;
++    case 2:
++      return rex::thread::ThreadPriority::kHighest;
++    case 0:
++    default:
++      return rex::thread::ThreadPriority::kNormal;
++  }
++}
+ }  // namespace
+ 
+ AudioSystem::AudioSystem(runtime::FunctionDispatcher* function_dispatcher)
+@@ -54,7 +77,7 @@ AudioSystem::AudioSystem(runtime::FunctionDispatcher* function_dispatcher)
+ 
+   queued_frames_ = std::min(
+       static_cast<uint32_t>(kMaximumQueuedFrames),
+-      std::max(static_cast<uint32_t>(REXCVAR_GET(audio_maxqframes)), static_cast<uint32_t>(4)));
++      std::max(static_cast<uint32_t>(REXCVAR_GET(audio_maxqframes)), static_cast<uint32_t>(2)));
+ 
+   for (size_t i = 0; i < kMaximumClientCount; ++i) {
+     client_semaphores_[i] = rex::thread::Semaphore::Create(0, queued_frames_);
+@@ -92,6 +115,9 @@ X_STATUS AudioSystem::Setup(system::KernelState* kernel_state) {
+ 
+   worker_thread_->set_name("Audio Worker");
+   worker_thread_->Create();
++  if (worker_thread_->thread()) {
++    worker_thread_->thread()->set_priority(AudioWorkerNativePriority());
++  }
+ 
+   return X_STATUS_SUCCESS;
+ }
+@@ -148,6 +174,14 @@ void AudioSystem::WorkerThreadMain() {
+         uint64_t args[] = {client_callback_arg};
+         function_dispatcher_->Execute(worker_thread_->thread_state(), client_callback, args,
+                                       rex::countof(args));
++        {
++          const uint32_t csr = rex::platform::FPSCRPlatform::getcsr();
++          uint32_t masked = csr;
++          rex::platform::FPSCRPlatform::InitHostExceptions(masked);
++          if (csr != masked) {
++            rex::platform::FPSCRPlatform::setcsr(masked);
++          }
++        }
+         if (diag_pump_count < 10) {
+           REXAPU_DEBUG("AudioWorker: callback returned for client {}", index);
+         }
 diff --git a/src/audio/sdl/sdl_audio_driver.cpp b/src/audio/sdl/sdl_audio_driver.cpp
-index 20a2cd8..8d185dd 100644
+index 20a2cd8..6f5ca50 100644
 --- a/src/audio/sdl/sdl_audio_driver.cpp
 +++ b/src/audio/sdl/sdl_audio_driver.cpp
-@@ -11,6 +11,7 @@
+@@ -11,7 +11,9 @@
  
  #include <algorithm>
  #include <array>
 +#include <chrono>
  #include <cstring>
++#include <string>
  
  #include <rex/assert.h>
-@@ -44,8 +45,10 @@ bool SDLAudioDriver::Initialize() {
+ #include <rex/audio/conversion.h>
+@@ -22,10 +24,33 @@
+ #include <rex/dbg.h>
+ #include <rex/logging.h>
+ #include <rex/perf/counter.h>
++#include <rex/platform.h>
+ #include <SDL3/SDL.h>
+ 
++#if REX_PLATFORM_ANDROID
++#include <android/log.h>
++#endif
++
+ REXCVAR_DEFINE_BOOL(audio_mute, false, "Audio", "Mute audio output");
+ 
++REXCVAR_DEFINE_BOOL(audio_realtime_credit_pacing, true, "Audio",
++                    "Limit consumed audio credit releases to slightly above real time.");
++
++REXCVAR_DEFINE_BOOL(audio_stats, false, "Audio",
++                    "Log 5-second audio pipeline stats (callbacks, silence chunks, queue depth).");
++
++REXCVAR_DEFINE_INT32(audio_device_sample_frames, REX_PLATFORM_ANDROID ? 1024 : 0, "Audio",
++                     "Requested audio device buffer size in sample frames (0 = backend default).")
++    .range(0, 8192);
++
++namespace {
++uint64_t AudioNowNs() {
++  return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                      std::chrono::steady_clock::now().time_since_epoch())
++                      .count());
++}
++}  // namespace
++
+ namespace rex::audio::sdl {
+ 
+ SDLAudioDriver::SDLAudioDriver(memory::Memory* memory, rex::thread::Semaphore* semaphore)
+@@ -37,15 +62,21 @@ SDLAudioDriver::~SDLAudioDriver() {
+ }
+ 
+ bool SDLAudioDriver::Initialize() {
+-  // Set audio category for proper OS audio handling
++  SDL_SetHintWithPriority(SDL_HINT_TIMER_RESOLUTION, "0", SDL_HINT_OVERRIDE);
+   SDL_SetHint(SDL_HINT_AUDIO_CATEGORY, "playback");
+-
+-  // Set app name for audio device identification
    SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, "rexglue");
  
++  int32_t requested_sample_frames = REXCVAR_GET(audio_device_sample_frames);
++  if (requested_sample_frames > 0) {
++    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES,
++                std::to_string(requested_sample_frames).c_str());
++  }
++
    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
 -    REXAPU_ERROR("SDL_InitSubSystem(SDL_INIT_AUDIO) failed: {}", SDL_GetError());
 -    return false;
@@ -239,7 +409,7 @@ index 20a2cd8..8d185dd 100644
    }
    sdl_initialized_ = true;
  
-@@ -58,14 +61,20 @@ bool SDLAudioDriver::Initialize() {
+@@ -58,23 +89,28 @@ bool SDLAudioDriver::Initialize() {
    sdl_stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_spec,
                                            SDLCallback, this);
    if (!sdl_stream_) {
@@ -263,8 +433,19 @@ index 20a2cd8..8d185dd 100644
 +    return true;
    }
  
-   if (!SDL_GetAudioDeviceFormat(sdl_device, &obtained_spec, NULL)) {
-@@ -83,13 +92,19 @@ bool SDLAudioDriver::Initialize() {
+-  if (!SDL_GetAudioDeviceFormat(sdl_device, &obtained_spec, NULL)) {
++  int obtained_frames = 0;
++  if (!SDL_GetAudioDeviceFormat(sdl_device, &obtained_spec, &obtained_frames)) {
+     REXAPU_WARN("SDL_GetAudioDeviceFormat() failed: {}", SDL_GetError());
+     obtained_spec = desired_spec;
+   }
+ 
+-  // A 1-channel device gets the stereo fold too, then SDL collapses to mono.
+-  // Handing it a 6ch stream instead would use SDL's own downmix.
+   if (obtained_spec.channels <= 2) {
+     SDL_DestroyAudioStream(sdl_stream_);
+     sdl_stream_ = nullptr;
+@@ -83,27 +119,42 @@ bool SDLAudioDriver::Initialize() {
      sdl_stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_spec,
                                              SDLCallback, this);
      if (!sdl_stream_) {
@@ -286,10 +467,25 @@ index 20a2cd8..8d185dd 100644
 +      StartSilentFallback();
 +      return true;
      }
++    SDL_GetAudioDeviceFormat(sdl_device, &obtained_spec, &obtained_frames);
    }
  
-@@ -102,8 +117,12 @@ bool SDLAudioDriver::Initialize() {
-               static_cast<uint32_t>(obtained_spec.format), static_cast<int>(sdl_device_channels_));
+-  // The endpoint layout decides which mix the callback runs, and it is the
+-  // first thing worth knowing when a report says the balance is wrong on one
+-  // speaker setup and right on another.
+   const char* device_name = SDL_GetAudioDeviceName(sdl_device);
+-  REXAPU_INFO("audio endpoint '{}': {} ch, {} Hz, format 0x{:04X}; submitting {} ch",
++  REXAPU_INFO("audio endpoint '{}': {} ch, {} Hz, {} frames, format 0x{:04X}; submitting {} ch",
+               device_name ? device_name : "?", obtained_spec.channels, obtained_spec.freq,
+-              static_cast<uint32_t>(obtained_spec.format), static_cast<int>(sdl_device_channels_));
++              obtained_frames, static_cast<uint32_t>(obtained_spec.format),
++              static_cast<int>(sdl_device_channels_));
++#if REX_PLATFORM_ANDROID
++  __android_log_print(ANDROID_LOG_INFO, "RexPerf",
++                      "Audio: dev='%s' dev_ch=%d dev_hz=%d dev_frames=%d req_frames=%d submit_ch=%d",
++                      device_name ? device_name : "?", obtained_spec.channels, obtained_spec.freq,
++                      obtained_frames, requested_sample_frames, int(sdl_device_channels_));
++#endif
  
    if (!SDL_ResumeAudioDevice(sdl_device)) {
 -    REXAPU_ERROR("SDL_ResumeAudioDevice() failed: {}", SDL_GetError());
@@ -303,10 +499,25 @@ index 20a2cd8..8d185dd 100644
    }
  
    return true;
-@@ -138,7 +157,40 @@ void SDLAudioDriver::SubmitFrame(uint32_t frame_ptr) {
-   }
- }
+@@ -124,21 +175,48 @@ void SDLAudioDriver::SubmitFrame(uint32_t frame_ptr) {
  
+   std::memcpy(output_frame, input_frame, frame_samples_ * sizeof(float));
+ 
+-  static uint32_t sdl_submit_count = 0;
+-  if (sdl_submit_count < 10) {
+-    REXAPU_DEBUG("SDLAudioDriver::SubmitFrame: frame_ptr={:08X} queued_count={}", frame_ptr,
+-                 frames_queued_.size() + 1);
+-    sdl_submit_count++;
+-  }
+-
+   {
+     std::unique_lock<std::mutex> guard(frames_mutex_);
+     frames_queued_.push(output_frame);
+     PROFILE_BUFFER_QUEUE_DEPTH(static_cast<int64_t>(frames_queued_.size()));
+   }
++  frames_available_cv_.notify_one();
++}
++
 +void SDLAudioDriver::StartSilentFallback() {
 +  if (silent_running_.exchange(true)) {
 +    return;
@@ -334,8 +545,8 @@ index 20a2cd8..8d185dd 100644
 +      }
 +    }
 +  });
-+}
-+
+ }
+ 
  void SDLAudioDriver::Shutdown() {
 +  silent_running_.store(false, std::memory_order_relaxed);
 +  if (silent_thread_.joinable()) {
@@ -344,6 +555,288 @@ index 20a2cd8..8d185dd 100644
    if (sdl_stream_) {
      SDL_DestroyAudioStream(sdl_stream_);
      sdl_stream_ = nullptr;
+@@ -166,37 +244,89 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+     return;
+   }
+   const auto driver = static_cast<SDLAudioDriver*>(userdata);
+-  const int sample_count =
+-      static_cast<int>(channel_samples_ * std::max<uint8_t>(driver->sdl_device_channels_, 1));
++  const int channels = std::max<int>(driver->sdl_device_channels_, 1);
++  const int sample_count = static_cast<int>(channel_samples_ * channels);
+   const int len = static_cast<int>(sizeof(float) * sample_count);
+   float* data = SDL_stack_alloc(float, sample_count);
+   if (!data) {
+     REXAPU_ERROR("SDLAudioDriver::SDLCallback failed to allocate {} samples", sample_count);
+     return;
+   }
+-  // Snapshot once. A change mid-callback would split the frame across two mixes.
++
++  const bool stats_enabled = REXCVAR_GET(audio_stats);
++  if (stats_enabled) {
++    const uint64_t now_ns = AudioNowNs();
++    if (!driver->stats_window_start_ns_) {
++      driver->stats_window_start_ns_ = now_ns;
++    }
++    if (driver->stats_last_callback_ns_) {
++      driver->stats_max_callback_gap_ns_ =
++          std::max(driver->stats_max_callback_gap_ns_, now_ns - driver->stats_last_callback_ns_);
++    }
++    driver->stats_last_callback_ns_ = now_ns;
++    driver->stats_callbacks_++;
++    std::unique_lock<std::mutex> guard(driver->frames_mutex_);
++    const size_t depth = driver->frames_queued_.size();
++    driver->stats_queue_min_ = std::min(driver->stats_queue_min_, depth);
++    driver->stats_queue_max_ = std::max(driver->stats_queue_max_, depth);
++  }
++
+   const StereoFold fold = GetStereoFold();
+   const SurroundMix mix = GetSurroundMix();
+   const float gain = GetOutputGain();
++  constexpr int kRampSamples = 32;
++
++  const int64_t request_chunks = (int64_t(additional_amount) + len - 1) / len;
++  int64_t wait_budget_ns =
++      std::min<int64_t>(15000000, request_chunks * int64_t(channel_samples_) * 1000000000ll /
++                                      int64_t(frame_frequency_) / 2);
++  uint64_t credits_released = driver->ReleasePacedCredits(0);
++
+   while (additional_amount > 0) {
+-    static uint32_t sdl_callback_count = 0;
+-    std::unique_lock<std::mutex> guard(driver->frames_mutex_);
+-    if (driver->frames_queued_.empty()) {
+-      if (sdl_callback_count < 10) {
+-        REXAPU_DEBUG("SDLCallback: no frames queued (silence)");
+-        sdl_callback_count++;
++    float* buffer = nullptr;
++    {
++      std::unique_lock<std::mutex> guard(driver->frames_mutex_);
++      if (driver->frames_queued_.empty() && credits_released && wait_budget_ns > 0) {
++        const auto wait_start = std::chrono::steady_clock::now();
++        driver->frames_available_cv_.wait_for(guard, std::chrono::nanoseconds(wait_budget_ns),
++                                              [&] { return !driver->frames_queued_.empty(); });
++        wait_budget_ns -= std::chrono::duration_cast<std::chrono::nanoseconds>(
++                              std::chrono::steady_clock::now() - wait_start)
++                              .count();
++      }
++      if (!driver->frames_queued_.empty()) {
++        buffer = driver->frames_queued_.front();
++        driver->frames_queued_.pop();
++        PROFILE_BUFFER_QUEUE_DEPTH(static_cast<int64_t>(driver->frames_queued_.size()));
++      }
++    }
++
++    if (!buffer) {
++      if (stats_enabled) {
++        driver->stats_silence_chunks_++;
+       }
+       std::memset(data, 0, len);
++      if (!driver->had_underrun_) {
++        // Soft fade-out eliminates sharp waveform pops on underrun.
++        const int ramp = std::min<int>(kRampSamples, int(channel_samples_));
++        for (int i = 0; i < ramp; ++i) {
++          const float w = 1.0f - float(i + 1) / float(ramp);
++          for (int ch = 0; ch < channels && ch < 6; ++ch) {
++            data[i * channels + ch] = driver->last_out_[ch] * w;
++          }
++        }
++        std::memset(driver->last_out_, 0, sizeof(driver->last_out_));
++        driver->had_underrun_ = true;
++      }
+       if (!SDL_PutAudioStreamData(stream, data, len)) {
+         REXAPU_ERROR("SDL_PutAudioStreamData() failed while filling silence: {}", SDL_GetError());
+         break;
+       }
+       additional_amount -= len;
+     } else {
+-      auto buffer = driver->frames_queued_.front();
+-      driver->frames_queued_.pop();
+       if (REXCVAR_GET(audio_mute)) {
+         std::memset(data, 0, len);
++        std::memset(driver->last_out_, 0, sizeof(driver->last_out_));
+       } else {
+         switch (driver->sdl_device_channels_) {
+           case 2:
+@@ -208,23 +338,100 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+                                                             gain);
+             break;
+           default:
+-            assert_unhandled_case(driver->sdl_device_channels_);
++            std::memset(data, 0, len);
+             break;
+         }
++        if (driver->had_underrun_) {
++          // Soft fade-in when resuming from silence.
++          const int ramp = std::min<int>(kRampSamples, int(channel_samples_));
++          for (int i = 0; i < ramp; ++i) {
++            const float w = float(i + 1) / float(ramp);
++            for (int ch = 0; ch < channels && ch < 6; ++ch) {
++              data[i * channels + ch] *= w;
++            }
++          }
++          driver->had_underrun_ = false;
++        }
++        for (int ch = 0; ch < channels && ch < 6; ++ch) {
++          driver->last_out_[ch] = data[(channel_samples_ - 1) * channels + ch];
++        }
+       }
+-      if (!SDL_PutAudioStreamData(stream, data, len)) {
+-        REXAPU_ERROR("SDL_PutAudioStreamData() failed: {}", SDL_GetError());
++      bool submitted = SDL_PutAudioStreamData(stream, data, len);
++      {
++        std::unique_lock<std::mutex> guard(driver->frames_mutex_);
+         driver->frames_unused_.push(buffer);
++      }
++      if (!submitted) {
++        REXAPU_ERROR("SDL_PutAudioStreamData() failed: {}", SDL_GetError());
+         break;
+       }
+-      driver->frames_unused_.push(buffer);
+-
+-      auto ret = driver->semaphore_->Release(1, nullptr);
+-      assert_true(ret);
++      credits_released += driver->ReleasePacedCredits(1);
++      if (stats_enabled) {
++        driver->stats_frames_++;
++      }
+       additional_amount -= len;
+     }
+   }
++
++  if (stats_enabled) {
++    const uint64_t now_ns = AudioNowNs();
++    const uint64_t window_ns = now_ns - driver->stats_window_start_ns_;
++    if (window_ns >= 5000000000ull) {
++      const double window_s = double(window_ns) * 1e-9;
++#if REX_PLATFORM_ANDROID
++      __android_log_print(
++          ANDROID_LOG_INFO, "RexPerf",
++          "Audio: %.1fs cb=%llu fr=%llu (%.1f/s) silence=%llu q=%zu..%zu def=%llu gap=%llums",
++          window_s, (unsigned long long)driver->stats_callbacks_,
++          (unsigned long long)driver->stats_frames_, double(driver->stats_frames_) / window_s,
++          (unsigned long long)driver->stats_silence_chunks_,
++          driver->stats_queue_min_ == SIZE_MAX ? 0 : driver->stats_queue_min_,
++          driver->stats_queue_max_, (unsigned long long)driver->pace_deferred_credits_,
++          (unsigned long long)(driver->stats_max_callback_gap_ns_ / 1000000ull));
++#endif
++      driver->stats_window_start_ns_ = now_ns;
++      driver->stats_callbacks_ = 0;
++      driver->stats_frames_ = 0;
++      driver->stats_silence_chunks_ = 0;
++      driver->stats_queue_min_ = SIZE_MAX;
++      driver->stats_queue_max_ = 0;
++      driver->stats_max_callback_gap_ns_ = 0;
++    }
++  }
++
+   SDL_stack_free(data);
+ }
+ 
++uint64_t SDLAudioDriver::ReleasePacedCredits(uint32_t new_credits) {
++  pace_deferred_credits_ += new_credits;
++  if (!pace_deferred_credits_) {
++    return 0;
++  }
++  uint64_t releasable = pace_deferred_credits_;
++  if (REXCVAR_GET(audio_realtime_credit_pacing)) {
++    const uint64_t now_ns = AudioNowNs();
++    if (pace_last_ns_) {
++      pace_allowance_frames_ += double(now_ns - pace_last_ns_) * 1e-9 *
++                                (double(frame_frequency_) / double(channel_samples_)) * 1.01;
++    }
++    pace_last_ns_ = now_ns;
++    constexpr double kMaxBankedFrames = 64.0;
++    pace_allowance_frames_ = std::min(pace_allowance_frames_, kMaxBankedFrames);
++    releasable = std::min(releasable, uint64_t(pace_allowance_frames_));
++  }
++  if (releasable && semaphore_) {
++    auto ret = semaphore_->Release(int(releasable), nullptr);
++    assert_true(ret);
++    if (!ret) {
++      return 0;
++    }
++    pace_deferred_credits_ -= releasable;
++    pace_allowance_frames_ -= double(releasable);
++    if (pace_allowance_frames_ < 0.0) {
++      pace_allowance_frames_ = 0.0;
++    }
++  }
++  return releasable;
++}
++
+ }  // namespace rex::audio::sdl
+diff --git a/src/audio/xma_decoder.cpp b/src/audio/xma_decoder.cpp
+index a0a178d..15ee791 100644
+--- a/src/audio/xma_decoder.cpp
++++ b/src/audio/xma_decoder.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <chrono>
++
+ #include <rex/audio/xma/context.h>
+ #include <rex/audio/xma/decoder.h>
+ #include <rex/cvar.h>
+@@ -17,6 +19,7 @@
+ #include <rex/perf/counter.h>
+ #include <rex/math.h>
+ #include <rex/memory/ring_buffer.h>
++#include <rex/platform/fpscr.h>
+ #include <rex/string/buffer.h>
+ #include <rex/system/function_dispatcher.h>
+ #include <rex/system/thread_state.h>
+@@ -133,6 +136,9 @@ X_STATUS XmaDecoder::Setup(system::KernelState* kernel_state) {
+   worker_thread_->set_name("XMA Decoder");
+ 
+   worker_thread_->Create();
++  if (worker_thread_->thread()) {
++    worker_thread_->thread()->set_priority(rex::thread::ThreadPriority::kAboveNormal);
++  }
+ 
+   return X_STATUS_SUCCESS;
+ }
+@@ -159,8 +165,8 @@ void XmaDecoder::WorkerThreadMain() {
+     if (did_work) {
+       continue;
+     }
+-    // No work done this iteration, block until signaled.
+-    rex::thread::Wait(work_event_.get(), false);
++    // Poll briefly so active free-running output rings stay refilled.
++    rex::thread::Wait(work_event_.get(), false, std::chrono::milliseconds(2));
+   }
+ }
+ 
+@@ -293,17 +299,28 @@ void XmaDecoder::WriteRegister(uint32_t addr, uint32_t value) {
+         context.Enable();
+       }
+     }
+-    // Decode inline. waiting on the worker sweep stalls the realtime
+-    // audio thread 50-100ms during kick bursts.
++    // Decode inline with safe host FP CSR (guest threads may leave FTZ/DAZ or exceptions unmasked).
++    const uint32_t guest_csr = rex::platform::FPSCRPlatform::getcsr();
++    uint32_t decode_csr = guest_csr;
++    rex::platform::FPSCRPlatform::InitHostExceptions(decode_csr);
++    decode_csr &= ~uint32_t(rex::platform::FPSCRPlatform::FlushMask);
++    decode_csr &= ~uint32_t(rex::platform::FPSCRPlatform::RoundMaskVal);
++    if (decode_csr != guest_csr) {
++      rex::platform::FPSCRPlatform::setcsr(decode_csr);
++    }
+     for (int i = 0; kicked_value && i < 32; ++i, kicked_value >>= 1) {
+       if (kicked_value & 1) {
+         uint32_t context_id = base_context_id + i;
+         auto& context = contexts_[context_id];
+         if (context.Work()) {
+           context.SignalWorkDone();
++          PROFILE_XMA_FRAME_DECODED();
+         }
+       }
+     }
++    if (decode_csr != guest_csr) {
++      rex::platform::FPSCRPlatform::setcsr(guest_csr);
++    }
+     work_event_->Set();
+   } else if (r >= XmaRegister::Context0Lock && r <= XmaRegister::Context9Lock) {
+     // Context lock command.
 diff --git a/src/codegen/builders/context.cpp b/src/codegen/builders/context.cpp
 index f78e0d8..5ab84c6 100644
 --- a/src/codegen/builders/context.cpp
@@ -895,7 +1388,7 @@ index 6a56ec2..a80a9e8 100644
    // Update the textures before most other work in the submission because
    // samplers depend on this (and in case of sampler overflow in a submission,
 diff --git a/src/graphics/vulkan/render_target_cache.cpp b/src/graphics/vulkan/render_target_cache.cpp
-index 0298f06..ca44f2a 100644
+index 0298f06..328d61f 100644
 --- a/src/graphics/vulkan/render_target_cache.cpp
 +++ b/src/graphics/vulkan/render_target_cache.cpp
 @@ -11,6 +11,7 @@
@@ -1057,7 +1550,7 @@ index 0298f06..ca44f2a 100644
    // Do host depth storing for the depth destination (assuming there can be only
    // one depth destination) where depth destination == host depth source.
    bool host_depth_store_set_up = false;
-@@ -5971,57 +6043,808 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
+@@ -5971,57 +6043,812 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
    return pipeline;
  }
  
@@ -1417,6 +1910,11 @@ index 0298f06..ca44f2a 100644
 -    if (render_target == nullptr) {
 +    if (!render_target) {
 +      log_fallback("null-rt");
++      return false;
++    }
++    RenderTargetKey rt_key = render_target->key();
++    if (rt_key.is_depth != (is_depth_copy ? 1 : 0)) {
++      log_fallback(is_depth_copy ? "rt-color-on-depth" : "rt-depth-on-color");
        return false;
      }
 -    DumpPipelineKey dump_pipeline_key;
@@ -1424,9 +1922,8 @@ index 0298f06..ca44f2a 100644
 -    dump_pipeline_key.resource_format = render_target->key().resource_format;
 -    dump_pipeline_key.is_depth = render_target->key().is_depth;
 -    if (GetDumpPipeline(dump_pipeline_key) == VK_NULL_HANDLE) {
-+    RenderTargetKey rt_key = render_target->key();
-+    if (rt_key.is_depth != (is_depth_copy ? 1 : 0) || rt_key.Is64bpp()) {
-+      log_fallback("kind-or-64bpp");
++    if (rt_key.Is64bpp()) {
++      log_fallback("rt-64bpp");
        return false;
      }
 -    DirectResolvePipelineKey direct_pipeline_key;
@@ -1581,7 +2078,10 @@ index 0298f06..ca44f2a 100644
 +  }
 +  return true;
 +}
-+
+ 
+-  // Dedicated direct resolve dispatches are staged behind the same preflight;
+-  // keep using the existing dump path until source-image direct shaders land.
+-  return DumpRenderTargets(dump_base, dump_row_length_used, dump_rows, dump_pitch);
 +VkClearDepthStencilValue VulkanRenderTargetCache::GetResolveClearDepthStencilValue(
 +    RenderTargetKey key, uint64_t clear_value) const {
 +  VkClearDepthStencilValue depth_stencil_value = {};
@@ -1817,10 +2317,7 @@ index 0298f06..ca44f2a 100644
 +    FlushDeferredResolveClears(*render_target);
 +  }
 +}
- 
--  // Dedicated direct resolve dispatches are staged behind the same preflight;
--  // keep using the existing dump path until source-image direct shaders land.
--  return DumpRenderTargets(dump_base, dump_row_length_used, dump_rows, dump_pitch);
++
 +void VulkanRenderTargetCache::FlushDeferredResolveClearsIntoEnteredRenderPass(
 +    const VkExtent2D& render_area_extent) {
 +  if (deferred_clear_render_targets_.empty()) {

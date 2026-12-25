@@ -1,4 +1,4 @@
-# Skate 1 Android v1.7 - Tuned for Snapdragon 6 Gen 3 / Adreno 619
+# Skate 1 Android v1.9 - Tuned for Snapdragon 6 Gen 3 / Adreno 619
 # A player can override any setting in Android/data/org.rexglue.skate1/files/args.txt.
 --touch_controls=on
 --gpu_plugin=xenos
@@ -31,5 +31,9 @@
 --vulkan_allow_present_mode_immediate=false
 --vulkan_allow_present_mode_mailbox=false
 --vulkan_allow_present_mode_fifo_relaxed=true
+--audio_device_sample_frames=1024
+--audio_maxqframes=16
+--audio_realtime_credit_pacing=true
+--audio_worker_thread_priority=1
 --vulkan_log_debug_messages=false
 --log_level=error
