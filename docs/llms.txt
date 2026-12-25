@@ -27,3 +27,8 @@
 - [Static Recompilation vs Emulator (Xenia / XenDroid / aX360e)](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)
 - [Changelog (v1.0–v1.7)](https://sujshsj.github.io/skate1-android-recomp/changelog.html)
 - [Build from Source](https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md)
+
+## Support & Feedback
+- Instagram DM (errors, black screen, crash feedback): [@yoru.no.soul](https://www.instagram.com/yoru.no.soul/)
+- Bug reports & device compatibility: https://github.com/sujshsj/skate1-android-recomp/issues/new/choose
+

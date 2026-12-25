@@ -8,6 +8,7 @@
 [![Graphics](https://img.shields.io/badge/Graphics-Vulkan%201.1%2B%20(Adreno%206xx%2B)-AC162C?logo=vulkan&logoColor=white)](https://www.vulkan.org/)
 [![Engine](https://img.shields.io/badge/Recompiler-ReXGlue%20v0.10.0-4B8BBE)](https://github.com/GenryTheFox0/rexglue-android)
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](./LICENSE)
+[![Instagram](https://img.shields.io/badge/Feedback%20%2F%20DM-%40yoru.no.soul-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/yoru.no.soul/)
 
 **Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes on-screen Xbox 360 Flick-It controls, live FPS/frame-time counter, Adreno 619 / Snapdragon GPU optimizations, and a full in-app graphics settings menu.
 
@@ -220,6 +221,8 @@ RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=kind-or-64bpp) | def_clea
 ```
 
 Tap **EXPORT LOGS** on the launcher to save `crash.log`, runtime logs, and `logcat` (including `RexPerf`) to `Download/skate1_log_<timestamp>.txt`.
+
+**Getting an error, black screen, or lag?** Send feedback via **[GitHub Issues](./.github/ISSUE_TEMPLATE/bug_report.yml)** or DM **[@yoru.no.soul](https://www.instagram.com/yoru.no.soul/)** on Instagram with your phone model, preset, and exported log file.
 
 ---
 

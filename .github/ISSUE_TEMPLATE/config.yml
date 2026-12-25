@@ -6,3 +6,6 @@ contact_links:
   - name: Troubleshooting & RexPerf Guide
     url: https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html
     about: Known crash fixes and how to export diagnostic logs.
+  - name: Instagram Feedback (@yoru.no.soul)
+    url: https://www.instagram.com/yoru.no.soul/
+    about: DM for black screens, crashes, errors, or quick feedback (include your phone model & exported log if possible).
