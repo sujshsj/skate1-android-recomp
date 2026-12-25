@@ -1,7 +1,8 @@
 # Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 APK)
 
 [![Download APK v1.7](https://img.shields.io/badge/Download%20APK-v1.7%20(29.8%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
-[![GitHub Release](https://img.shields.io/badge/Release-v1.7%20(code%208)-24292F?style=for-the-badge&logo=github)](https://github.com/sujshsj/skate1-android-recomp/releases/latest)
+[![Download ZIP v1.7](https://img.shields.io/badge/Download%20ZIP-Bundle%20(29.5%20MB)-2D7D9A?style=for-the-badge&logo=files&logoColor=white)](https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk)
+[![Website](https://img.shields.io/badge/Download%20Page-GitHub%20Pages-24292F?style=for-the-badge&logo=github)](https://sujshsj.github.io/skate1-android-recomp/)
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/ndk)
 [![Graphics](https://img.shields.io/badge/Graphics-Vulkan%201.1%2B%20(Adreno%206xx%2B)-AC162C?logo=vulkan&logoColor=white)](https://www.vulkan.org/)
@@ -10,7 +11,7 @@
 
 **Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes on-screen Xbox 360 Flick-It controls, live FPS/frame-time counter, Adreno 619 / Snapdragon GPU optimizations, and a full in-app graphics settings menu.
 
-> **Legal Notice:** This repository and APK contain **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of **Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`)** to build or play.
+> **Legal Notice:** This repository, APK, and ZIP contain **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of **Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`)** to build or play.
 
 ---
 
@@ -19,7 +20,8 @@
 | Download | Size | SHA-256 |
 | --- | --- | --- |
 | **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.8 MB` (`31,274,902` bytes) | `1ccf14ee1ac3e8076575516fb21cef4e8df63a497581743293e746a05d0f6e92` |
-| **[Latest GitHub Release (`v1.7`)](https://github.com/sujshsj/skate1-android-recomp/releases/latest)** | Release notes & changelog | Verify checksum above after download |
+| **[Download `Skate_1-android-v1.7.zip` (APK + Install Guide + SHA-256)](https://drive.google.com/file/d/1aZKKpRsPaVLZ7bVan43BbRA5ES70CT7u/view?usp=drivesdk)** | `29.5 MB` (`30,897,588` bytes) | `4154882e3518a5925c9d99d2b9df62ea31600fa2efce9826d91402324e753ab1` |
+| **[Download Page (GitHub Pages)](https://sujshsj.github.io/skate1-android-recomp/)** | Clean web download & FAQ | [GitHub Release `v1.7`](https://github.com/sujshsj/skate1-android-recomp/releases/latest) |
 
 **3-Step Setup:**
 1. Download & install `Skate_1-android.apk` (Android 11+ / ARM64 / Vulkan required). If updating from an older build, **install over it without uninstalling** to keep your game data.
