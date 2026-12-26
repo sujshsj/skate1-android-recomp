@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide</title>
-  <meta name="description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and all 43 settings.">
+  <meta name="description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and custom Turnip GPU Driver Manager (libadrenotools) and all 44 settings.">
   <meta name="keywords" content="Skate 1 Android best settings, Skate 1 Android lag fix, Skate 1 60 FPS Adreno 619, Snapdragon 6 Gen 3 Skate 1, ReXGlue Vulkan settings, FIFO relaxed Android">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#0d1014">
@@ -18,7 +18,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Skate 1 Android Port">
   <meta property="og:title" content="Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide">
-  <meta property="og:description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and all 43 settings.">
+  <meta property="og:description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and custom Turnip GPU Driver Manager (libadrenotools) and all 44 settings.">
   <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/settings.html">
   <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
   <meta property="og:image:width" content="1200">
@@ -27,7 +27,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide">
-  <meta name="twitter:description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and all 43 settings.">
+  <meta name="twitter:description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and custom Turnip GPU Driver Manager (libadrenotools) and all 44 settings.">
   <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -166,6 +166,7 @@
           <li><strong>Reuse Texture Descriptors (<code>--vulkan_reuse_transient_texture_descriptors=true</code>, v2.0):</strong> Hashes vertex/pixel texture and sampler sets with 128-bit <code>XXH3_128bits</code> and uses <code>texture_bindings_generation</code> to skip redundant descriptor pool allocations, <code>vkUpdateDescriptorSets</code>, and even <code>vkCmdBindDescriptorSets</code> calls.</li>
           <li><strong>Overlap-Only Resolve Barriers (<code>--vulkan_scaled_resolve_write_barrier_overlap_only=true</code>, v2.0):</strong> Skips consecutive scaled resolve buffer memory barriers when destination ranges do not overlap.</li>
           <li><strong>Sustained Performance Mode (OFF by default, v2.0):</strong> Enables Android <code>Window.setSustainedPerformanceMode(true)</code> to stabilize clocks during long sessions and avoid sudden thermal drops.</li>
+          <li><strong>Custom Turnip GPU Driver Manager (v2.1):</strong> Tap <strong>GPU: System</strong> in the launcher to download AdrenoTools Mesa Turnip drivers directly from GitHub (<code>K11MCH1/AdrenoToolsDrivers</code> &amp; <code>MrPurple666/purple-turnip</code>) or import a <code>.zip</code>, with optional <strong>AdrenoTools Turbo Clocks</strong> toggle (OFF by default).</li>
         </ul>
 
         <h2>Why <code>FIFO Relaxed</code> Beats <code>MAILBOX</code> on Mid-Range Phones</h2>

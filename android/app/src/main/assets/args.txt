@@ -1,4 +1,4 @@
-# Skate 1 Android v2.0 - Tuned for Snapdragon 6 Gen 3 / Adreno 619
+# Skate 1 Android v2.1 - Tuned for Snapdragon 6 Gen 3 / Adreno 619 (+ Turnip via libadrenotools)
 # A player can override any setting in Android/data/org.rexglue.skate1/files/args.txt.
 --touch_controls=on
 --gpu_plugin=xenos

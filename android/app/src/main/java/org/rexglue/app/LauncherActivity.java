@@ -49,7 +49,7 @@ public class LauncherActivity extends Activity {
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private TextView mBadge, mStatus, mHint;
-    private Button mPlay, mInstall;
+    private Button mPlay, mInstall, mGpuBtn;
     private ProgressBar mProgress;
     private volatile boolean mImporting;
 
@@ -83,7 +83,7 @@ public class LauncherActivity extends Activity {
         headRow.setOrientation(LinearLayout.HORIZONTAL);
         headRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView verPill = pillLabel("v2.0  ·  ARM64 VULKAN", 0xFF94A3B8, 0xFF1B2230, 0xFF2D394F);
+        TextView verPill = pillLabel("v2.1  ·  ARM64 VULKAN", 0xFF94A3B8, 0xFF1B2230, 0xFF2D394F);
         mBadge = pillLabel("CHECKING", ACCENT, 0xFF1E2D16, ACCENT);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -200,11 +200,15 @@ public class LauncherActivity extends Activity {
         optRow.addView(settingsBtn, sp);
         card.addView(optRow);
 
-        // Utility row: EXPORT LOGS + Instagram feedback
+        // Utility row: GPU DRIVER + EXPORT LOGS + Instagram feedback
         LinearLayout utilRow = new LinearLayout(this);
         utilRow.setOrientation(LinearLayout.HORIZONTAL);
         utilRow.setGravity(Gravity.CENTER);
         utilRow.setPadding(0, dp(10), 0, 0);
+
+        mGpuBtn = chipButton("");
+        syncGpuBtn();
+        mGpuBtn.setOnClickListener(v -> GpuDriverManager.show(this, this::syncGpuBtn));
 
         Button exportLogs = chipButton(t("ЭКСПОРТ ЛОГОВ", "EXPORT LOGS"));
         styleChip(exportLogs, false, false);
@@ -219,8 +223,11 @@ public class LauncherActivity extends Activity {
         igBtn.setBackground(igBg);
         igBtn.setOnClickListener(v -> openInstagramFeedback());
 
-        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(dp(170), dp(36));
-        ulp.setMargins(dp(5), 0, dp(5), 0);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(178), dp(36));
+        glp.setMargins(dp(4), 0, dp(4), 0);
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(dp(146), dp(36));
+        ulp.setMargins(dp(4), 0, dp(4), 0);
+        utilRow.addView(mGpuBtn, glp);
         utilRow.addView(exportLogs, ulp);
         utilRow.addView(igBtn, new LinearLayout.LayoutParams(ulp));
         card.addView(utilRow);
@@ -238,9 +245,32 @@ public class LauncherActivity extends Activity {
         setContentView(root);
     }
 
+    private void syncGpuBtn() {
+        if (mGpuBtn == null) return;
+        boolean custom = GpuDriverManager.activeDriver(this) != null;
+        mGpuBtn.setText("GPU: " + GpuDriverManager.activeShortLabel(this));
+        styleChip(mGpuBtn, custom, false);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        syncGpuBtn();
+        String failed = AppSettings.prefs(this).getString(GpuDriverManager.KEY_DRIVER_BOOT_PENDING, "");
+        if (!failed.isEmpty()) {
+            AppSettings.prefs(this).edit().putString(GpuDriverManager.KEY_DRIVER_BOOT_PENDING, "").apply();
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Custom GPU Driver Warning")
+                    .setMessage("The last session with GPU driver '" + failed
+                            + "' closed before rendering a frame. Switch back to the System Vulkan driver?")
+                    .setPositiveButton("Use System", (d, w) -> {
+                        GpuDriverManager.useSystem(this);
+                        syncGpuBtn();
+                        Toast.makeText(this, "Switched back to System driver", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("Keep", null)
+                    .show();
+        }
         refresh();
     }
 
@@ -299,7 +329,9 @@ public class LauncherActivity extends Activity {
         if (files == null || files.length == 0) return null;
         File latest = null;
         for (File f : files) {
-            if (f.isFile() && f.getName().endsWith(".log") && !f.getName().equals("crash.log")
+            if (f.isFile() && f.getName().endsWith(".log")
+                    && !f.getName().equals("crash.log")
+                    && !f.getName().equals("perf.log")
                     && (latest == null || f.lastModified() > latest.lastModified())) {
                 latest = f;
             }
@@ -388,13 +420,16 @@ public class LauncherActivity extends Activity {
             try {
                 SharedPreferences prefs = AppSettings.prefs(this);
                 StringBuilder sb = new StringBuilder();
-                sb.append("Skate 1 Android Log Export (v2.0)\n");
+                sb.append("Skate 1 Android Log Export (v2.1)\n");
                 sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
                 sb.append("Hardware: ").append(Build.HARDWARE).append(" | SoC: ").append(Build.BOARD).append('\n');
                 sb.append("Android: ").append(Build.VERSION.RELEASE)
                   .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
                 sb.append("Settings: res=").append(prefs.getString(AppSettings.KEY_RES, "540p"))
                   .append(" present=").append(prefs.getString(AppSettings.KEY_PRESENT, "fifo_relaxed"))
+                  .append(" gpu_driver=").append(GpuDriverManager.activeShortLabel(this))
+                  .append(" turbo=").append(prefs.getBoolean(AppSettings.KEY_ADRENO_TURBO, false))
+                  .append(" log_level=").append(prefs.getString(AppSettings.KEY_LOG_LEVEL, "error"))
                   .append(" desc_reuse=").append(prefs.getBoolean(AppSettings.KEY_REUSE_TEX_DESC, true))
                   .append(" overlap_bar=").append(prefs.getBoolean(AppSettings.KEY_OVERLAP_BARRIER, true))
                   .append(" sustained=").append(prefs.getBoolean(AppSettings.KEY_SUSTAINED_PERF, false))
@@ -405,6 +440,9 @@ public class LauncherActivity extends Activity {
 
                 File crash = new File(GameActivity.logsDir(this), "crash.log");
                 appendFile(sb, "crash.log", crash);
+
+                File perf = new File(GameActivity.logsDir(this), "perf.log");
+                appendFile(sb, "perf.log", perf);
 
                 File latest = latestLogFile();
                 appendFile(sb, latest != null ? latest.getName() : "latest .log", latest);
@@ -456,7 +494,12 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK_FOLDER || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request == GpuDriverManager.PICK_DRIVER_ZIP) {
+            GpuDriverManager.importFromUri(this, data.getData(), this::syncGpuBtn);
+            return;
+        }
+        if (request != PICK_FOLDER) return;
         startImport(data.getData());
     }
 

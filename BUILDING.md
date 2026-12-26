@@ -17,6 +17,9 @@ git clone --recursive https://github.com/GenryTheFox0/rexglue-android.git
 cd rexglue-android
 git checkout 270de89
 git apply /path/to/skate1-android-recomp/patches/rexglue-android.patch
+# Required for v2.1+ custom Adreno/Turnip Vulkan driver loading:
+git clone --recurse-submodules https://github.com/bylaws/libadrenotools.git thirdparty/libadrenotools
+git -C thirdparty/libadrenotools checkout 8fae8ce254dfc1344527e05301e43f37dea2df80
 ```
 
 ## 2. Build the Host ReXGlue Codegen Tool (Linux x86_64)

@@ -262,6 +262,44 @@ index 3c2fe09..5eccd72 100644
  #include <rex/types.h>
  
  namespace rex::ppc {
+diff --git a/include/rex/ui/vulkan/android_perf_log.h b/include/rex/ui/vulkan/android_perf_log.h
+new file mode 100644
+index 0000000..f744a56
+--- /dev/null
++++ b/include/rex/ui/vulkan/android_perf_log.h
+@@ -0,0 +1,19 @@
++#pragma once
++
++#include <rex/platform.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#if REX_PLATFORM_ANDROID
++__attribute__((visibility("default"))) void rex_android_set_perf_log_path(const char* path);
++__attribute__((visibility("default"))) void rex_android_perf_log(const char* line);
++#else
++inline void rex_android_set_perf_log_path(const char*) {}
++inline void rex_android_perf_log(const char*) {}
++#endif
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/include/rex/ui/vulkan/instance.h b/include/rex/ui/vulkan/instance.h
+index 4edde2b..3087347 100644
+--- a/include/rex/ui/vulkan/instance.h
++++ b/include/rex/ui/vulkan/instance.h
+@@ -123,6 +123,8 @@ class VulkanInstance {
+   std::unique_ptr<RenderDocAPI> renderdoc_api_;
+ 
+   rex::platform::DynamicLibrary loader_;
++  void* custom_driver_handle_ = nullptr;
++  bool custom_driver_active_ = false;
+ 
+   Functions functions_;
+ 
 diff --git a/resources/templates/codegen/register_cpp.inja b/resources/templates/codegen/register_cpp.inja
 index 0be31c4..ea18b45 100644
 --- a/resources/templates/codegen/register_cpp.inja
@@ -1391,7 +1429,7 @@ index 76f5600..cf9141c 100644
  }
  
 diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
-index 6a56ec2..de34206 100644
+index 6a56ec2..11bc73d 100644
 --- a/src/graphics/vulkan/command_processor.cpp
 +++ b/src/graphics/vulkan/command_processor.cpp
 @@ -11,6 +11,7 @@
@@ -1402,18 +1440,20 @@ index 6a56ec2..de34206 100644
  #include <cstdint>
  #include <cstring>
  #include <iterator>
-@@ -28,6 +29,10 @@
+@@ -28,6 +29,12 @@
  #include <rex/dbg.h>
  #include <rex/logging.h>
  #include <rex/math.h>
 +#include <rex/platform.h>
 +#if REX_PLATFORM_ANDROID
 +#include <android/log.h>
++#include <cstdio>
++#include <rex/ui/vulkan/android_perf_log.h>
 +#endif
  #include <rex/graphics/util/draw.h>
  #include <rex/graphics/flags.h>
  #include <rex/graphics/pipeline/shader/shader.h>
-@@ -69,6 +74,22 @@ REXCVAR_DEFINE_BOOL(vulkan_dynamic_rendering, true, "GPU/Vulkan",
+@@ -69,6 +76,22 @@ REXCVAR_DEFINE_BOOL(vulkan_dynamic_rendering, true, "GPU/Vulkan",
                      "device (falls back to render passes otherwise)")
      .lifecycle(rex::cvar::Lifecycle::kHotReload);
  
@@ -1436,7 +1476,7 @@ index 6a56ec2..de34206 100644
  namespace rex::graphics::vulkan {
  
  namespace {
-@@ -3709,6 +3730,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+@@ -3709,6 +3732,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
    // updates done previously must be performed again because the updates done
    // before the awaiting may be referencing objects destroyed by
    // CompletedSubmissionUpdated.
@@ -1444,7 +1484,7 @@ index 6a56ec2..de34206 100644
    for (uint32_t i = 0; i < 2; ++i) {
      if (!BeginSubmission(true)) {
        return draw_fail("begin_submission");
-@@ -3772,8 +3794,38 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+@@ -3772,8 +3796,38 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
      // vertex shader types), the bindings will stay the same.
      // TODO(Triang3l): Sampler caching and reuse for adjacent draws within one
      // submission.
@@ -1484,7 +1524,7 @@ index 6a56ec2..de34206 100644
        std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>>& shader_samplers =
            j ? current_samplers_pixel_ : current_samplers_vertex_;
        if (!i) {
-@@ -3832,9 +3884,20 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+@@ -3832,9 +3886,20 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
      CheckSubmissionFenceAndDeviceLoss(sampler_overflow_await_submission);
    }
  
@@ -1505,7 +1545,7 @@ index 6a56ec2..de34206 100644
  
    // Update the textures before most other work in the submission because
    // samplers depend on this (and in case of sampler overflow in a submission,
-@@ -3843,6 +3906,13 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+@@ -3843,6 +3908,13 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
        vertex_shader->GetUsedTextureMaskAfterTranslation() |
        (pixel_shader != nullptr ? pixel_shader->GetUsedTextureMaskAfterTranslation() : 0);
    texture_cache_->RequestTextures(used_texture_mask);
@@ -1519,7 +1559,7 @@ index 6a56ec2..de34206 100644
  
    const VulkanPipelineCache::PipelineLayoutProvider* pipeline_layout_provider;
    // Set up the render targets - this may perform dispatches and draws.
-@@ -5182,6 +5252,11 @@ bool VulkanCommandProcessor::BeginSubmission(bool is_guest_command) {
+@@ -5182,6 +5254,11 @@ bool VulkanCommandProcessor::BeginSubmission(bool is_guest_command) {
          shared_memory_and_edram_descriptor_set_;
      current_graphics_descriptor_set_values_up_to_date_ =
          UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetSharedMemoryAndEdram;
@@ -1531,7 +1571,7 @@ index 6a56ec2..de34206 100644
  
      // Reclaim pool pages - no need to do this every small submission since some
      // may be reused.
-@@ -5496,6 +5571,11 @@ bool VulkanCommandProcessor::EndSubmission(bool is_swap) {
+@@ -5496,6 +5573,11 @@ bool VulkanCommandProcessor::EndSubmission(bool is_swap) {
  }
  
  void VulkanCommandProcessor::ClearTransientDescriptorPools() {
@@ -1543,7 +1583,7 @@ index 6a56ec2..de34206 100644
    texture_transient_descriptor_sets_free_.clear();
    texture_transient_descriptor_sets_used_.clear();
    transient_descriptor_allocator_textures_.Reset();
-@@ -6566,70 +6646,190 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+@@ -6566,70 +6648,190 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
      sampler_count_pixel = 0;
      texture_count_pixel = 0;
    }
@@ -1791,7 +1831,7 @@ index 6a56ec2..de34206 100644
  
    // Write the new descriptor sets.
  
-@@ -6692,7 +6892,7 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+@@ -6692,7 +6894,7 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
        return false;
      }
      write_descriptor_set_count += texture_descriptor_set_write_count;
@@ -1800,7 +1840,7 @@ index 6a56ec2..de34206 100644
      current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesVertex] =
          write_textures[0].dstSet;
    }
-@@ -6709,7 +6909,7 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+@@ -6709,7 +6911,7 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
        return false;
      }
      write_descriptor_set_count += texture_descriptor_set_write_count;
@@ -1809,7 +1849,7 @@ index 6a56ec2..de34206 100644
      current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesPixel] =
          write_textures[0].dstSet;
    }
-@@ -6718,6 +6918,49 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+@@ -6718,6 +6920,51 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
      dfn.vkUpdateDescriptorSets(device, write_descriptor_set_count, write_descriptor_sets.data(), 0,
                                 nullptr);
    }
@@ -1847,12 +1887,14 @@ index 6a56ec2..de34206 100644
 +          desc_reuse_fast_hits_ + desc_reuse_curr_hits_ + desc_reuse_cache_hits_;
 +      const uint64_t total = total_hits + desc_reuse_alloc_misses_;
 +      const double hit_pct = total ? (100.0 * double(total_hits) / double(total)) : 0.0;
-+      __android_log_print(
-+          ANDROID_LOG_INFO, "RexPerf",
++      char pbuf[256];
++      std::snprintf(
++          pbuf, sizeof(pbuf),
 +          "Desc reuse: fast=%llu curr=%llu cache=%llu alloc=%llu (hit=%.1f%%, frame_sets=%zu)",
 +          (unsigned long long)desc_reuse_fast_hits_, (unsigned long long)desc_reuse_curr_hits_,
 +          (unsigned long long)desc_reuse_cache_hits_, (unsigned long long)desc_reuse_alloc_misses_,
 +          hit_pct, texture_transient_descriptor_set_reuse_cache_.size());
++      rex_android_perf_log(pbuf);
 +    }
 +  }
 +#endif
@@ -1882,7 +1924,7 @@ index 91ac08f..dfb9308 100644
  
    const PipelineDescription& description = creation_arguments.pipeline->first;
 diff --git a/src/graphics/vulkan/render_target_cache.cpp b/src/graphics/vulkan/render_target_cache.cpp
-index 0298f06..328d61f 100644
+index 0298f06..a5a2f8e 100644
 --- a/src/graphics/vulkan/render_target_cache.cpp
 +++ b/src/graphics/vulkan/render_target_cache.cpp
 @@ -11,6 +11,7 @@
@@ -1893,13 +1935,15 @@ index 0298f06..328d61f 100644
  #include <cstddef>
  #include <cstdint>
  #include <cstring>
-@@ -36,11 +37,25 @@
+@@ -36,11 +37,27 @@
  #include <rex/logging.h>
  #include <rex/math.h>
  #include <rex/ui/vulkan/util.h>
 +#include <rex/platform.h>
 +#if REX_PLATFORM_ANDROID
 +#include <android/log.h>
++#include <cstdio>
++#include <rex/ui/vulkan/android_perf_log.h>
 +#endif
  
  REXCVAR_DEFINE_STRING(render_target_path_vulkan, "", "GPU/Vulkan",
@@ -1919,7 +1963,7 @@ index 0298f06..328d61f 100644
  // DEFINE_string(
  //     render_target_path_vulkan, "",
  //     "Render target emulation path to use on Vulkan.\n"
-@@ -978,6 +993,7 @@ void VulkanRenderTargetCache::Shutdown(bool from_destructor) {
+@@ -978,6 +995,7 @@ void VulkanRenderTargetCache::Shutdown(bool from_destructor) {
    // may happen if shutting down the VulkanRenderTargetCache by destroying it,
    // so ShutdownCommon is called by the RenderTargetCache destructor, when it's
    // already too late.
@@ -1927,7 +1971,7 @@ index 0298f06..328d61f 100644
    DestroyAllRenderTargets(true);
  
    ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device,
-@@ -1011,6 +1027,13 @@ void VulkanRenderTargetCache::Shutdown(bool from_destructor) {
+@@ -1011,6 +1029,13 @@ void VulkanRenderTargetCache::Shutdown(bool from_destructor) {
      }
    }
    direct_resolve_pipelines_.clear();
@@ -1941,7 +1985,7 @@ index 0298f06..328d61f 100644
    ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipelineLayout, device,
                                           direct_resolve_pipeline_layout_depth_);
    ui::vulkan::util::DestroyAndNullHandle(dfn.vkDestroyPipelineLayout, device,
-@@ -1109,6 +1132,7 @@ void VulkanRenderTargetCache::ClearCache() {
+@@ -1109,6 +1134,7 @@ void VulkanRenderTargetCache::ClearCache() {
    }
    render_passes_.clear();
  
@@ -1949,7 +1993,7 @@ index 0298f06..328d61f 100644
    RenderTargetCache::ClearCache();
  }
  
-@@ -1165,12 +1189,15 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+@@ -1165,12 +1191,15 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
        bool direct_resolved = false;
        if (GetPath() == Path::kHostRenderTargets) {
          if (REXCVAR_GET(direct_host_resolve)) {
@@ -1967,7 +2011,7 @@ index 0298f06..328d61f 100644
            }
          }
          if (!direct_resolved) {
-@@ -1188,6 +1215,14 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+@@ -1188,6 +1217,14 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
          }
        }
  
@@ -1982,7 +2026,7 @@ index 0298f06..328d61f 100644
        uint32_t copy_dest_range_unscaled = resolve_info.copy_dest_extent_start -
                                            resolve_info.copy_dest_base +
                                            resolve_info.copy_dest_extent_length;
-@@ -1293,6 +1328,7 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+@@ -1293,6 +1330,7 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
            copied = true;
          }
        }
@@ -1990,7 +2034,7 @@ index 0298f06..328d61f 100644
      }
    } else {
      copied = true;
-@@ -1316,8 +1352,21 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
+@@ -1316,8 +1354,21 @@ bool VulkanRenderTargetCache::Resolve(const memory::Memory& memory,
            clear_values[0] = resolve_info.rb_depth_clear;
            clear_values[1] =
                resolve_info.rb_color_clear | (uint64_t(resolve_info.rb_color_clear_lo) << 32);
@@ -2014,7 +2058,7 @@ index 0298f06..328d61f 100644
          }
          cleared = true;
        } break;
-@@ -4574,6 +4623,29 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4574,6 +4625,29 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
      resolve_clear_rect.layerCount = 1;
    }
  
@@ -2044,7 +2088,7 @@ index 0298f06..328d61f 100644
    // Do host depth storing for the depth destination (assuming there can be only
    // one depth destination) where depth destination == host depth source.
    bool host_depth_store_set_up = false;
-@@ -5971,57 +6043,812 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
+@@ -5971,57 +6045,814 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
    return pipeline;
  }
  
@@ -2262,8 +2306,9 @@ index 0298f06..328d61f 100644
 +  }
 +  if (now_ns - resolve_perf_last_log_ns_ >= 3000000000ULL) {
 +    resolve_perf_last_log_ns_ = now_ns;
-+    __android_log_print(
-+        ANDROID_LOG_INFO, "RexPerf",
++    char pbuf[256];
++    std::snprintf(
++        pbuf, sizeof(pbuf),
 +        "RT resolve: attempt=%llu ok=%llu fb=%llu (last_fb=%s) | def_clear: def=%llu pass=%llu standalone=%llu imm=%llu",
 +        (unsigned long long)direct_resolve_attempt_count_,
 +        (unsigned long long)direct_resolve_success_count_,
@@ -2273,6 +2318,7 @@ index 0298f06..328d61f 100644
 +        (unsigned long long)deferred_clear_stat_pass_entry_flushed_,
 +        (unsigned long long)deferred_clear_stat_standalone_flushed_,
 +        (unsigned long long)deferred_clear_stat_immediate_);
++    rex_android_perf_log(pbuf);
 +  }
 +#endif
 +}
@@ -3085,6 +3131,23 @@ index 77bce25..1a61142 100644
      target_priority = rex::thread::ThreadPriority::kBelowNormal;
    } else {
      target_priority = rex::thread::ThreadPriority::kNormal;
+diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
+index d075926..6565930 100644
+--- a/src/ui/CMakeLists.txt
++++ b/src/ui/CMakeLists.txt
+@@ -154,7 +154,11 @@ endif()
+ if(ANDROID)
+     # No X11/Wayland on Android -- the window is an ANativeWindow from
+     # SDL3's activity, its Vulkan surface comes through VK_KHR_android_surface.
+-    target_link_libraries(rexui PUBLIC android log)
++    if(NOT CMAKE_ANDROID_ARCH_ABI AND ANDROID_ABI)
++        set(CMAKE_ANDROID_ARCH_ABI "${ANDROID_ABI}")
++    endif()
++    add_subdirectory(${REXGLUE_ROOT}/thirdparty/libadrenotools ${CMAKE_BINARY_DIR}/libadrenotools)
++    target_link_libraries(rexui PUBLIC android log dl adrenotools)
+ elseif(UNIX AND NOT APPLE)
+     find_package(PkgConfig REQUIRED)
+     pkg_check_modules(X11_XCB REQUIRED x11-xcb)
 diff --git a/src/ui/rex_app.cpp b/src/ui/rex_app.cpp
 index 9ff54e8..73d251e 100644
 --- a/src/ui/rex_app.cpp
@@ -3106,10 +3169,21 @@ index 9ff54e8..73d251e 100644
    rex::ApplyLogCvarOverrides(log_config);
    rex::InitLogging(log_config);
 diff --git a/src/ui/vulkan/vulkan_device.cpp b/src/ui/vulkan/vulkan_device.cpp
-index 8e2bf76..f9b2fd1 100644
+index 8e2bf76..7385baf 100644
 --- a/src/ui/vulkan/vulkan_device.cpp
 +++ b/src/ui/vulkan/vulkan_device.cpp
-@@ -43,6 +43,10 @@ REXCVAR_DEFINE_BOOL(vulkan_require_fill_mode_non_solid, !REX_PLATFORM_MAC && !RE
+@@ -19,6 +19,10 @@
+ #include <rex/cvar.h>
+ #include <rex/logging.h>
+ #include <rex/platform.h>
++#if REX_PLATFORM_ANDROID
++#include <cstdio>
++#include <rex/ui/vulkan/android_perf_log.h>
++#endif
+ #include <rex/string.h>
+ #include <rex/ui/vulkan/device.h>
+ 
+@@ -43,6 +47,10 @@ REXCVAR_DEFINE_BOOL(vulkan_require_fill_mode_non_solid, !REX_PLATFORM_MAC && !RE
                      "Require fillModeNonSolid support for Vulkan GPU emulation (disable to "
                      "allow fallback to solid fill for line/point polygon modes)")
      .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -3120,7 +3194,25 @@ index 8e2bf76..f9b2fd1 100644
  
  namespace rex {
  namespace ui {
-@@ -637,6 +641,11 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+@@ -538,6 +546,17 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+       properties.deviceName, VK_VERSION_MAJOR(properties.apiVersion),
+       VK_VERSION_MINOR(properties.apiVersion), VK_VERSION_PATCH(properties.apiVersion),
+       properties.vendorID, properties.deviceID, properties.driverVersion);
++#if REX_PLATFORM_ANDROID
++  {
++    char pbuf[256];
++    std::snprintf(pbuf, sizeof(pbuf),
++                  "VulkanDevice: %s | API %u.%u.%u | vendor=0x%04X dev=0x%04X drv=0x%X",
++                  properties.deviceName, VK_VERSION_MAJOR(properties.apiVersion),
++                  VK_VERSION_MINOR(properties.apiVersion), VK_VERSION_PATCH(properties.apiVersion),
++                  properties.vendorID, properties.deviceID, properties.driverVersion);
++    rex_android_perf_log(pbuf);
++  }
++#endif
+   if (unclamped_api_version != properties.apiVersion) {
+     REXLOG_INFO(
+         "Device supports Vulkan API {}.{}.{}, but the used version is limited "
+@@ -637,6 +656,11 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
  
    if (with_gpu_emulation) {
      XE_UI_VULKAN_FEATURE(robustBufferAccess)
@@ -3132,7 +3224,7 @@ index 8e2bf76..f9b2fd1 100644
      XE_UI_VULKAN_FEATURE(fullDrawIndexUint32)
      XE_UI_VULKAN_FEATURE(independentBlend)
      XE_UI_VULKAN_FEATURE(geometryShader)
-@@ -765,18 +774,27 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+@@ -765,18 +789,27 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
  
    Functions& dfn = device->functions_;
  
@@ -3167,7 +3259,7 @@ index 8e2bf76..f9b2fd1 100644
    if (properties.apiVersion >= VK_MAKE_API_VERSION(0, 1, 1, 0)) {
  #include <rex/ui/vulkan/functions/device_1_1_khr_bind_memory2.inc>
  #include <rex/ui/vulkan/functions/device_1_1_khr_get_memory_requirements2.inc>
-@@ -789,9 +807,15 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+@@ -789,9 +822,15 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
  
    // Non-promoted extensions, and extensions promoted to a Vulkan version not
    // supported by the device.
@@ -3187,10 +3279,168 @@ index 8e2bf76..f9b2fd1 100644
      if (device->extensions_.ext_1_1_KHR_get_memory_requirements2) {
  #include <rex/ui/vulkan/functions/device_1_1_khr_get_memory_requirements2.inc>
 diff --git a/src/ui/vulkan/vulkan_instance.cpp b/src/ui/vulkan/vulkan_instance.cpp
-index 914b311..de09f5f 100644
+index 914b311..cf55296 100644
 --- a/src/ui/vulkan/vulkan_instance.cpp
 +++ b/src/ui/vulkan/vulkan_instance.cpp
-@@ -131,9 +131,16 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+@@ -18,14 +18,78 @@
+ #include <rex/cvar.h>
+ #include <rex/logging.h>
+ #include <rex/platform.h>
++#include <rex/ui/vulkan/android_perf_log.h>
+ #include <rex/ui/vulkan/instance.h>
+ #include <rex/ui/vulkan/presenter.h>
+ 
++#if REX_PLATFORM_ANDROID
++#include <adrenotools/driver.h>
++#include <android/log.h>
++#include <cstdio>
++#include <ctime>
++#include <dlfcn.h>
++#include <mutex>
++#include <sys/stat.h>
++#endif
++
+ #if REX_PLATFORM_MAC
+ #include "vulkan_moltenvk.h"
+ #endif
+ 
+ REXCVAR_DEFINE_BOOL(vulkan_log_debug_messages, true, "UI/Vulkan", "Log Vulkan debug messages");
++REXCVAR_DEFINE_STRING(vulkan_custom_driver_dir, "", "UI/Vulkan",
++                      "Internal app directory containing custom AdrenoTools Vulkan driver .so "
++                      "(Android only; empty = system driver)")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++REXCVAR_DEFINE_STRING(vulkan_custom_driver_name, "", "UI/Vulkan",
++                      "Custom AdrenoTools Vulkan driver libraryName from meta.json (Android only)")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++REXCVAR_DEFINE_STRING(vulkan_adrenotools_hook_dir, "", "UI/Vulkan",
++                      "nativeLibraryDir holding libhook_impl.so / libmain_hook.so (Android only)")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++REXCVAR_DEFINE_BOOL(vulkan_adrenotools_turbo, false, "UI/Vulkan",
++                    "Request max GPU clocks via adrenotools_set_turbo (Android Adreno only)")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++REXCVAR_DEFINE_STRING(perf_log_path, "", "UI/Vulkan",
++                      "Optional persistent file path for RexPerf telemetry lines (Android only)")
++    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++
++#if REX_PLATFORM_ANDROID
++namespace {
++std::mutex g_perf_log_mutex;
++std::string g_perf_log_path;
++}  // namespace
++
++extern "C" __attribute__((visibility("default"))) void rex_android_set_perf_log_path(
++    const char* path) {
++  std::lock_guard<std::mutex> lock(g_perf_log_mutex);
++  g_perf_log_path = path ? path : "";
++}
++
++extern "C" __attribute__((visibility("default"))) void rex_android_perf_log(const char* line) {
++  if (!line || !line[0]) {
++    return;
++  }
++  __android_log_print(ANDROID_LOG_INFO, "RexPerf", "%s", line);
++  std::lock_guard<std::mutex> lock(g_perf_log_mutex);
++  if (g_perf_log_path.empty()) {
++    return;
++  }
++  struct stat st{};
++  const char* mode = (stat(g_perf_log_path.c_str(), &st) == 0 && st.st_size > 262144) ? "w" : "a";
++  FILE* f = std::fopen(g_perf_log_path.c_str(), mode);
++  if (!f) {
++    return;
++  }
++  std::time_t now = std::time(nullptr);
++  struct tm tmv{};
++  localtime_r(&now, &tmv);
++  char ts[32];
++  std::snprintf(ts, sizeof(ts), "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
++  std::fprintf(f, "[%s] %s\n", ts, line);
++  std::fclose(f);
++}
++#endif
+ 
+ namespace rex {
+ namespace ui {
+@@ -45,7 +109,64 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+ 
+   bool functions_loaded = true;
+   bool loader_loaded = false;
+-#if REX_PLATFORM_MAC
++#if REX_PLATFORM_ANDROID
++  const std::string& perf_path = REXCVAR_GET(perf_log_path);
++  if (!perf_path.empty()) {
++    rex_android_set_perf_log_path(perf_path.c_str());
++  }
++  const std::string& custom_dir_raw = REXCVAR_GET(vulkan_custom_driver_dir);
++  const std::string& custom_name = REXCVAR_GET(vulkan_custom_driver_name);
++  const std::string& hook_dir = REXCVAR_GET(vulkan_adrenotools_hook_dir);
++  if (!custom_dir_raw.empty() && !custom_name.empty() && !hook_dir.empty()) {
++    std::string custom_dir = custom_dir_raw;
++    if (custom_dir.back() != '/') {
++      custom_dir.push_back('/');
++    }
++    void* handle = adrenotools_open_libvulkan(
++        RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hook_dir.c_str(),
++        custom_dir.c_str(), custom_name.c_str(), nullptr, nullptr);
++    if (handle) {
++      auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(handle, "vkGetInstanceProcAddr"));
++      auto destroy_inst =
++          reinterpret_cast<PFN_vkDestroyInstance>(dlsym(handle, "vkDestroyInstance"));
++      if (!destroy_inst && gipa) {
++        destroy_inst = PFN_vkDestroyInstance(gipa(nullptr, "vkDestroyInstance"));
++      }
++      if (gipa) {
++        vulkan_instance->custom_driver_handle_ = handle;
++        vulkan_instance->custom_driver_active_ = true;
++        ifn.vkGetInstanceProcAddr = gipa;
++        ifn.vkDestroyInstance = destroy_inst;
++        loader_loaded = true;
++        std::string msg = "VulkanDriver: CUSTOM loaded=" + custom_name + " dir=" + custom_dir;
++        rex_android_perf_log(msg.c_str());
++      } else {
++        std::string msg = "VulkanDriver: CUSTOM missing vkGetInstanceProcAddr for " + custom_name +
++                          ", falling back to system";
++        rex_android_perf_log(msg.c_str());
++        dlclose(handle);
++      }
++    } else {
++      const char* err = dlerror();
++      std::string msg = "VulkanDriver: CUSTOM open failed for " + custom_name +
++                        " (err=" + (err ? err : "null") + "), falling back to system";
++      rex_android_perf_log(msg.c_str());
++    }
++  }
++  if (!loader_loaded) {
++    loader_loaded = vulkan_instance->loader_.Load(platform::lib_names::kVulkanLoader);
++    if (!loader_loaded) {
++      REXLOG_ERROR("Failed to load {}", platform::lib_names::kVulkanLoader);
++      rex_android_perf_log("VulkanDriver: SYSTEM libvulkan.so load FAILED");
++      return nullptr;
++    }
++    rex_android_perf_log("VulkanDriver: SYSTEM libvulkan.so");
++  }
++  if (REXCVAR_GET(vulkan_adrenotools_turbo)) {
++    adrenotools_set_turbo(true);
++    rex_android_perf_log("VulkanDriver: adrenotools_set_turbo(true)");
++  }
++#elif REX_PLATFORM_MAC
+   const MacOSVulkanRuntimePaths macos_runtime_paths = DetectMacOSVulkanRuntimePaths();
+   ConfigureMacOSVulkanEnvironment(macos_runtime_paths);
+ 
+@@ -84,8 +205,10 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+ 
+ #define XE_VULKAN_LOAD_LOADER_FUNCTION(name) \
+   functions_loaded &= (ifn.name = vulkan_instance->loader_.GetSymbol<PFN_##name>(#name)) != nullptr;
+-  XE_VULKAN_LOAD_LOADER_FUNCTION(vkGetInstanceProcAddr);
+-  XE_VULKAN_LOAD_LOADER_FUNCTION(vkDestroyInstance);
++  if (!vulkan_instance->custom_driver_active_) {
++    XE_VULKAN_LOAD_LOADER_FUNCTION(vkGetInstanceProcAddr);
++    XE_VULKAN_LOAD_LOADER_FUNCTION(vkDestroyInstance);
++  }
+ #undef XE_VULKAN_LOAD_LOADER_FUNCTION
+   if (!functions_loaded) {
+     REXLOG_ERROR("Failed to get Vulkan loader function pointers");
+@@ -131,9 +254,16 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
          "VK_KHR_get_physical_device_properties2",
          &vulkan_instance->extensions_.ext_1_1_KHR_get_physical_device_properties2);
    }
@@ -3207,7 +3457,7 @@ index 914b311..de09f5f 100644
    // #395.
    requested_extensions.emplace("VK_KHR_portability_enumeration",
                                 &vulkan_instance->extensions_.ext_KHR_portability_enumeration);
-@@ -387,17 +394,27 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+@@ -387,17 +517,27 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
    // Load instance functions.
  
  #define XE_UI_VULKAN_FUNCTION(name)                                                            \
@@ -3241,7 +3491,7 @@ index 914b311..de09f5f 100644
    if (vulkan_instance->api_version_ >= VK_MAKE_API_VERSION(0, 1, 1, 0)) {
  #include <rex/ui/vulkan/functions/instance_1_1_khr_get_physical_device_properties2.inc>
    }
-@@ -405,9 +422,15 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+@@ -405,9 +545,15 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
  
    // Non-promoted extensions, and extensions promoted to a Vulkan version not
    // supported by the instance.
@@ -3260,7 +3510,7 @@ index 914b311..de09f5f 100644
    if (vulkan_instance->api_version_ < VK_MAKE_API_VERSION(0, 1, 1, 0)) {
      if (vulkan_instance->extensions_.ext_1_1_KHR_get_physical_device_properties2) {
  #include <rex/ui/vulkan/functions/instance_1_1_khr_get_physical_device_properties2.inc>
-@@ -441,13 +464,31 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+@@ -441,13 +587,31 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
    if (vulkan_instance->extensions_.ext_KHR_surface) {
  #include <rex/ui/vulkan/functions/instance_khr_surface.inc>
    }
@@ -3295,21 +3545,41 @@ index 914b311..de09f5f 100644
    if (!functions_loaded) {
      REXLOG_ERROR("Failed to get all Vulkan instance function pointers");
      return nullptr;
+@@ -529,10 +693,14 @@ VulkanInstance::~VulkanInstance() {
+       functions_.vkDestroyDebugUtilsMessengerEXT(instance_, debug_utils_messenger_, nullptr);
+     }
+ 
+-    functions_.vkDestroyInstance(instance_, nullptr);
++    if (functions_.vkDestroyInstance) {
++      functions_.vkDestroyInstance(instance_, nullptr);
++    }
+   }
+ 
+-  loader_.Close();
++  if (!custom_driver_active_) {
++    loader_.Close();
++  }
+ }
+ 
+ void VulkanInstance::EnumeratePhysicalDevices(
 diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
-index 23645ef..bff06e6 100644
+index 23645ef..c57bb4c 100644
 --- a/src/ui/vulkan/vulkan_presenter.cpp
 +++ b/src/ui/vulkan/vulkan_presenter.cpp
-@@ -34,6 +34,9 @@
+@@ -34,7 +34,12 @@
  #endif
  
  #if REX_PLATFORM_ANDROID
 +#include <android/log.h>
 +#include <chrono>
++#include <cstdio>
 +#include <jni.h>
  #include <rex/ui/surface_android.h>
++#include <rex/ui/vulkan/android_perf_log.h>
  #endif
  #if REX_PLATFORM_GNU_LINUX
-@@ -62,6 +65,113 @@ namespace rex {
+ #include <rex/ui/surface_gnulinux.h>
+@@ -62,6 +67,115 @@ namespace rex {
  namespace ui {
  namespace vulkan {
  
@@ -3355,8 +3625,9 @@ index 23645ef..bff06e6 100644
 +  if (now_ns - s.last_log_ns >= 3000000000ULL && s.frames > 0) {
 +    const double n = double(s.frames);
 +    const double fps = n * 1e9 / double(now_ns - s.last_log_ns);
-+    __android_log_print(
-+        ANDROID_LOG_INFO, "RexPerf",
++    char pbuf[256];
++    std::snprintf(
++        pbuf, sizeof(pbuf),
 +        "Present: %.1f fps | %ux%u mode=%u ui=%llu/%llu | avg_ms: total=%.2f max=%.1f acq=%.2f rec=%.2f sub=%.2f prs=%.2f",
 +        fps, g_android_swap_w.load(std::memory_order_relaxed),
 +        g_android_swap_h.load(std::memory_order_relaxed),
@@ -3365,6 +3636,7 @@ index 23645ef..bff06e6 100644
 +        (s.total_us / n) * 1e-3, s.max_total_us * 1e-3,
 +        (s.acquire_us / n) * 1e-3, (s.record_us / n) * 1e-3,
 +        (s.submit_us / n) * 1e-3, (s.present_us / n) * 1e-3);
++    rex_android_perf_log(pbuf);
 +    s = {};
 +    s.last_log_ns = now_ns;
 +  }
@@ -3423,7 +3695,7 @@ index 23645ef..bff06e6 100644
  #if defined(REX_HAS_FIDELITYFX_RUNTIME) && REX_HAS_FIDELITYFX_RUNTIME
  namespace {
  
-@@ -1416,6 +1526,17 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+@@ -1416,6 +1530,21 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
        swapchain_create_info.imageExtent.width, swapchain_create_info.imageExtent.height,
        uint32_t(swapchain_create_info.imageFormat), uint32_t(swapchain_create_info.imageColorSpace),
        uint32_t(swapchain_create_info.presentMode));
@@ -3431,17 +3703,21 @@ index 23645ef..bff06e6 100644
 +  g_android_present_mode.store(uint32_t(swapchain_create_info.presentMode), std::memory_order_relaxed);
 +  g_android_swap_w.store(swapchain_create_info.imageExtent.width, std::memory_order_relaxed);
 +  g_android_swap_h.store(swapchain_create_info.imageExtent.height, std::memory_order_relaxed);
-+  __android_log_print(ANDROID_LOG_INFO, "RexPerf", "Swapchain: %ux%u mode=%u minImg=%u fmt=%u",
-+                      swapchain_create_info.imageExtent.width,
-+                      swapchain_create_info.imageExtent.height,
-+                      uint32_t(swapchain_create_info.presentMode),
-+                      swapchain_create_info.minImageCount,
-+                      uint32_t(swapchain_create_info.imageFormat));
++  {
++    char pbuf[160];
++    std::snprintf(pbuf, sizeof(pbuf), "Swapchain: %ux%u mode=%u minImg=%u fmt=%u",
++                  swapchain_create_info.imageExtent.width,
++                  swapchain_create_info.imageExtent.height,
++                  uint32_t(swapchain_create_info.presentMode),
++                  swapchain_create_info.minImageCount,
++                  uint32_t(swapchain_create_info.imageFormat));
++    rex_android_perf_log(pbuf);
++  }
 +#endif
  
    present_queue_family_out = queue_family_index_present;
    image_format_out = swapchain_create_info.imageFormat;
-@@ -1567,11 +1688,17 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+@@ -1567,11 +1696,17 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
    // vkResetCommandPool resets from both initial and recording states, still
    // safe to return early from this function in case of an error.
  
@@ -3459,7 +3735,7 @@ index 23645ef..bff06e6 100644
    switch (acquire_result) {
      case VK_SUCCESS:
      case VK_SUBOPTIMAL_KHR:
-@@ -2185,6 +2312,10 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+@@ -2185,6 +2320,10 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
    submit_info.pCommandBuffers = command_buffers;
    submit_info.signalSemaphoreCount = 1;
    submit_info.pSignalSemaphores = &present_semaphore;
@@ -3470,7 +3746,7 @@ index 23645ef..bff06e6 100644
    {
      VulkanSubmissionTracker::FenceAcquisition fence_acqusition(
          paint_context_.submission_tracker.AcquireFenceToAdvanceSubmission());
-@@ -2194,6 +2325,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+@@ -2194,6 +2333,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
      if (execute_ui_drawers) {
        ui_fence_acquisition = ui_submission_tracker_.AcquireFenceToAdvanceSubmission();
      }
@@ -3483,7 +3759,7 @@ index 23645ef..bff06e6 100644
      VkResult submit_result;
      {
        const VulkanDevice::Queue::Acquisition queue_acquisition =
-@@ -2207,6 +2344,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+@@ -2207,6 +2352,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
          }
        }
      }
@@ -3496,7 +3772,7 @@ index 23645ef..bff06e6 100644
      if (submit_result != VK_SUCCESS) {
        REXLOG_ERROR("VulkanPresenter: Failed to submit command buffers");
        fence_acqusition.SubmissionFailedOrDropped();
-@@ -2236,16 +2379,40 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+@@ -2236,16 +2387,40 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
    present_info.pSwapchains = &paint_context_.swapchain;
    present_info.pImageIndices = &swapchain_image_index;
    present_info.pResults = nullptr;

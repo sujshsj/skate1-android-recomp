@@ -67,6 +67,7 @@ public class GameActivity extends SDLActivity {
     private float mLastFrameMs = -1f;
     private boolean mShowFps = true;
     private boolean mResumed = false;
+    private boolean mDriverBootCleared = false;
 
     private final Runnable mFpsTicker = new Runnable() {
         @Override public void run() {
@@ -82,6 +83,11 @@ public class GameActivity extends SDLActivity {
                     if (fps <= 0.1f) {
                         mFpsView.setText("● -- FPS  ·  " + mResLabel);
                     } else {
+                        if (!mDriverBootCleared) {
+                            mDriverBootCleared = true;
+                            AppSettings.prefs(GameActivity.this).edit()
+                                    .putString(GpuDriverManager.KEY_DRIVER_BOOT_PENDING, "").apply();
+                        }
                         mFpsView.setText(String.format(Locale.US, "● %d FPS  ·  %.1fms  ·  %s",
                                 Math.round(fps), ms, mResLabel));
                     }
@@ -250,6 +256,11 @@ public class GameActivity extends SDLActivity {
                     + mSurface.getHeight() + " buffer=" + mBufferW + "x" + mBufferH));
         }
 
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        if (GpuDriverManager.activeDriver(this) != null) {
+            prefs.edit().putString(GpuDriverManager.KEY_DRIVER_BOOT_PENDING,
+                    GpuDriverManager.activeShortLabel(this)).apply();
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                 && prefs.getBoolean(AppSettings.KEY_SUSTAINED_PERF, false)) {
