@@ -2,6 +2,17 @@
 
 All notable changes to the **Skate 1 Android ARM64** static recompilation port (`org.rexglue.skate1`).
 
+## v2.2 (`versionCode 13`) — 2026-12-26
+**Pinpoint `perf.log` GPU/Presenter Telemetry (Driven by Real-Device `v2.1` Logs)**
+- **Real-Device `v2.1` `perf.log` Analysis (`Xiaomi 25057RN09I` / `Adreno 619` / System driver `0762.40`):**
+  - Confirmed **fullscreen low-res fix works** (`SurfaceView bounds=2340x1080 buffer=1040x480`), **Schema v5 fixed prefs** (`present=fifo_relaxed`, `log_level=error`), and **XXH3-128 descriptor reuse works** (`hit=30.7%`, saving `10,211` `vkUpdateDescriptorSets` calls).
+  - Identified that the device **still ran System Vulkan** (`VulkanDriver: SYSTEM libvulkan.so`, not Mesa Turnip) and `FIFO` fallback (`mode=2`).
+  - Measured `43.5 fps` early boot → `8.6–11.1 fps` menu (`rec=93.5ms`, `fb=359` flat, `imm=0`, `85` resolves/3s) → **`0.9–1.0 fps`** loading (`rec=992–1137ms`, `HWUI GpuCompleted=927.7ms`), with **`232` resolves / 3s (`96` `narrow-gates` fallbacks)** and **`48` immediate clear passes / 3s (`def=0`)**.
+- **`VulkanPresenter` Wait vs. CPU Record Split (`vulkan_presenter.cpp`):** Splits `pre=` (pre-acquire fence wait), `await=` (`guest_output_image_paint_refs`, intermediate, and swapchain `AwaitSubmissionCompletion`), and pure CPU `rec=`, plus prints supported present mode bitmask `modes=0x%x` in `Swapchain:`.
+- **`VulkanRenderTargetCache` Diagnostic Breakdown (`render_target_cache.{h,cpp}`):** Adds `dumps=` (`DumpRenderTargets` calls), `tr_skip=tr0/tr1/both` (why `vulkan_deferred_resolve_clears` skipped deferring), and `RT ng: sh= sc= arr= msaa= doc= last(sh= d= a= m= ss= sf= df=)` for exact `narrow-gates` parameters.
+- **`VulkanCommandProcessor` 3-Second `CP:` Telemetry (`command_processor.{h,cpp}`):** Logs `gfps`, `swaps`, `draws`, `subs`, `rpass`, `bar`, and blocking `vkWaitForFences` time/count every 3 seconds to `perf.log` to measure guest FPS vs. displayed `Present` FPS directly.
+- **Signing & Verification:** Same v2 certificate (`SHA-256: 6fa36360166f1ff1fce969251f3f9f3d1e23fa1886f55bb12c4f22c09a3cd162`), `Skate_1-android.apk` (`29.9 MB`, `31,363,420` B), `Skate_1-android-v2.2.zip` (`29.5 MB`, `30,953,315` B, APK + `INSTALL_GUIDE.txt` + `SHA256SUMS.txt`). Real-device Turnip + `v2.2` telemetry run pending.
+
 ## v2.1 (`versionCode 12`) — 2026-12-26
 **Custom GPU Driver Manager (`libadrenotools` / Turnip), GitHub Downloader & `perf.log`**
 - **Rootless Custom Adreno GPU Driver Support (`bylaws/libadrenotools @ 8fae8ce`)**: Integrated `libadrenotools` + `libhook_impl.so`, `libmain_hook.so`, `libfile_redirect_hook.so`, `libgsl_alloc_hook.so` (~51 KB stripped) into `arm64-v8a` and wired `adrenotools_open_libvulkan()` inside `vulkan_instance.cpp` with automatic fallback to system `libvulkan.so` if a custom driver fails to open or lacks `vkGetInstanceProcAddr`.

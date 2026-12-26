@@ -1,7 +1,7 @@
 # Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 APK)
 
-[![Download APK v2.1](https://img.shields.io/badge/Download%20APK-v2.1%20(29.9%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
-[![Download ZIP v2.1](https://img.shields.io/badge/Download%20ZIP-Bundle%20(29.5%20MB)-2D7D9A?style=for-the-badge&logo=files&logoColor=white)](https://drive.google.com/file/d/1ttyGo9ICNUjYNlDXPsPg-sFUuI5sVAE0/view?usp=drivesdk)
+[![Download APK v2.2](https://img.shields.io/badge/Download%20APK-v2.2%20(29.9%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
+[![Download ZIP v2.2](https://img.shields.io/badge/Download%20ZIP-Bundle%20(29.5%20MB)-2D7D9A?style=for-the-badge&logo=files&logoColor=white)](https://drive.google.com/file/d/12r2eJS2Ka-EE77myuB_cgiawpvtfEuS7/view?usp=drivesdk)
 [![Website](https://img.shields.io/badge/Download%20Page-GitHub%20Pages-24292F?style=for-the-badge&logo=github)](https://sujshsj.github.io/skate1-android-recomp/)
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/ndk)
@@ -10,19 +10,19 @@
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](./LICENSE)
 [![Instagram](https://img.shields.io/badge/Feedback%20%2F%20DM-%40yoru.no.soul-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/yoru.no.soul/)
 
-**Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes redesigned Xbox 360 Flick-It touch controls, fullscreen resolution scaling (`480p`/`540p`/`720p`/`1080p`), AAudio crackle/stutter fixes, live FPS dot badge, dark console settings UI (44 options), **custom Turnip GPU Driver Manager (`libadrenotools` + in-app GitHub downloader)**, XXH3-128 texture descriptor reuse, and a built-in `IG: @yoru.no.soul` feedback button.
+**Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes redesigned Xbox 360 Flick-It touch controls, fullscreen resolution scaling (`480p`/`540p`/`720p`/`1080p`), AAudio crackle/stutter fixes, live FPS dot badge, dark console settings UI (44 options), **custom Turnip GPU Driver Manager (`libadrenotools` + in-app GitHub downloader)**, XXH3-128 texture descriptor reuse, pinpoint `perf.log` telemetry, and a built-in `IG: @yoru.no.soul` feedback button.
 
 > **Legal Notice:** This repository, APK, and ZIP contain **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of **Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`)** to build or play.
 
 ---
 
-## Quick Download & Install (Skate 1 APK v2.1)
+## Quick Download & Install (Skate 1 APK v2.2)
 
 | Download | Size | SHA-256 |
 | --- | --- | --- |
-| **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.9 MB` (`31,363,040` bytes) | `0012883b355201cb24dfd9eb1fe06d071b9027653187525c6ef768d331f23e9e` |
-| **[Download `Skate_1-android-v2.1.zip` (APK + Install Guide + SHA-256)](https://drive.google.com/file/d/1ttyGo9ICNUjYNlDXPsPg-sFUuI5sVAE0/view?usp=drivesdk)** | `29.5 MB` (`30,951,014` bytes) | `d4f7354e76e836b52a16b92844dab41e8ed76f483e0c288eac7afc864c3b199e` |
-| **[Download Page (GitHub Pages)](https://sujshsj.github.io/skate1-android-recomp/)** | Clean web download & FAQ | [GitHub Release `v2.1`](https://github.com/sujshsj/skate1-android-recomp/releases/latest) |
+| **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.9 MB` (`31,363,420` bytes) | `2bb1bfc4408d2ca1b875c78ebbdd35cebc86b8b48af1678f944f530e5ebcb8cf` |
+| **[Download `Skate_1-android-v2.2.zip` (APK + Install Guide + SHA-256)](https://drive.google.com/file/d/12r2eJS2Ka-EE77myuB_cgiawpvtfEuS7/view?usp=drivesdk)** | `29.5 MB` (`30,953,315` bytes) | `0db2e36c427af4436d213416d83c9d72920ec90e3b371aa60db56551f5796d68` |
+| **[Download Page (GitHub Pages)](https://sujshsj.github.io/skate1-android-recomp/)** | Clean web download & FAQ | [GitHub Release `v2.2`](https://github.com/sujshsj/skate1-android-recomp/releases/latest) |
 
 **3-Step Setup:**
 1. Download & install `Skate_1-android.apk` (Android 11+ / ARM64 / Vulkan required). If updating from `v1.0–v2.0`, **install over it without uninstalling** to keep your game data.
@@ -42,7 +42,7 @@ Full searchable documentation is hosted on **[sujshsj.github.io/skate1-android-r
 | **[Controls & Gamepad](https://sujshsj.github.io/skate1-android-recomp/controls.html)** | Redesigned Xbox 360 Flick-It touch layout, 8-way compass, Bluetooth & USB pads |
 | **[Troubleshooting & `RexPerf`](https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html)** | Black screen, low-res scaling, audio crackling, HyperOS 120 Hz pacing, log export |
 | **[Recompilation vs Emulator](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)** | How native static recompilation differs from XenDroid, aX360e, and Xenia on Android |
-| **[Changelog](https://sujshsj.github.io/skate1-android-recomp/changelog.html)** | Release history from initial Android boot through `v2.1` Turnip GPU Driver Manager, `perf.log`, & descriptor reuse |
+| **[Changelog](https://sujshsj.github.io/skate1-android-recomp/changelog.html)** | Release history from initial Android boot through `v2.2` pinpoint `perf.log` telemetry, Turnip GPU Driver Manager, & descriptor reuse |
 
 Want to report a bug or share device FPS results? See [`CONTRIBUTING.md`](./CONTRIBUTING.md), open a **[Bug Report](./.github/ISSUE_TEMPLATE/bug_report.yml)**, or submit a **[Device Performance Report](./.github/ISSUE_TEMPLATE/device_report.yml)**.
 
@@ -90,7 +90,7 @@ Want to report a bug or share device FPS results? See [`CONTRIBUTING.md`](./CONT
 | On-Screen Xbox 360 Controls | Working | Always-visible Left Stick (`MOVE`), Right Stick (`FLICK-IT` + floating fallback), colored A/B/X/Y, D-Pad, LT/LB/L3/RT/RB/R3, BACK/START, opacity/HIDE/PAD pills. |
 | Physical Gamepad Support | Supported | Via SDL3 (`auto` mode hides touch pad when a physical gamepad connects; `on` keeps touch pad visible). |
 | In-App Settings & Presets | Working | 3 one-tap presets (`ULTRA 60 FPS`, `BALANCED`, `QUALITY`) and 44 real CVar/overlay settings + in-app Turnip GPU Driver Manager persisted in `SharedPreferences`. |
-| Performance / Lag (v2.1) | Needs real-device re-test | Linux `llvmpipe` smoke test (`skate1_008.log`) passed with 0 errors and verified `Direct fast 32bpp resolve pipeline created`, `robustBufferAccess disabled`, and `mode=3` (FIFO Relaxed). v2.1 adds rootless `libadrenotools` Turnip GPU Driver Manager (in-app GitHub downloads from `K11MCH1/AdrenoToolsDrivers` & `MrPurple666/purple-turnip` + `.ZIP` import), schema v5 auto-fix (`mailbox`→`fifo_relaxed`, `warning`→`error`), and persistent `logs/perf.log` (all 8 `.so` libs & APK built/verified). Actual Snapdragon 6 Gen 3 / Adreno 619 FPS, audio, and fullscreen scaling still need confirmation on physical hardware. |
+| Performance / Lag (v2.2) | Telemetry live; Turnip test pending | Real-device `v2.1` `perf.log` (Xiaomi `25057RN09I` / Adreno 619 / System driver `0762.40`) confirmed fullscreen scaling (`2340x1080 -> 1040x480`), Schema v5 (`fifo_relaxed` / `error`), and XXH3-128 descriptor reuse (`hit=30.7%`, saving `10,211` writes). Menu ran `8.6–11.1 fps` (`rec=93.5ms`, `fb=359` flat) while loading dropped to `0.9–1.0 fps` (`96` `narrow-gates` fallbacks + `48` immediate clears per 3s, `def=0`, `HWUI GpuCompleted=927.7ms`). `v2.2` splits `pre`/`await`/`rec` and logs `modes=0x…`, `dumps`, `tr_skip`, `RT ng:`, and `CP:` guest FPS; Mesa Turnip test is pending. |
 
 ---
 
@@ -235,7 +235,7 @@ Tap **EXPORT LOGS** on the launcher to save `crash.log`, **persistent `perf.log`
 ## FAQ
 
 **Is Skate 1 playable on Android?**  
-Yes — this is a native `arm64-v8a` static recompilation port of **Skate (2007, Xbox 360, PAL)** using Vulkan. It boots into menus, skater creation, and gameplay on Snapdragon 6 Gen 3 / Adreno 619 (Android 16). v2.1 adds rootless custom Turnip GPU Driver support (`libadrenotools` + in-app GitHub downloader), persistent `perf.log`, and mailbox/warning auto-fix on top of v1.7–v2.0 optimizations (real-device re-test pending).
+Yes — this is a native `arm64-v8a` static recompilation port of **Skate (2007, Xbox 360, PAL)** using Vulkan. It boots into menus, skater creation, and gameplay on Snapdragon 6 Gen 3 / Adreno 619 (Android 16). v2.2 adds pinpoint `perf.log` GPU/presenter telemetry (`pre`/`await`/`rec`, `RT ng:`, `tr_skip`, `CP:` guest FPS) on top of v2.1 Turnip GPU Driver Manager (`libadrenotools`) and v1.7–v2.0 optimizations (real-device Turnip test pending).
 
 **Does the APK include Skate 1 game files?**  
 No. The `29.9 MB` APK contains only the recompiled engine, launcher, settings, and touch controls. You must extract your own legally dumped **Skate 1 (PAL, Title ID `45410813`)** folder containing `default.xex`.

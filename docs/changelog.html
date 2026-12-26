@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Skate 1 Android Changelog — v1.0 to v2.1 Release Notes</title>
-  <meta name="description" content="Full release history for Skate 1 Android Port (v1.0 through v2.1): Turnip GPU Driver Manager, persistent perf.log, XXH3-128 descriptor reuse, overlap-only barriers, audio fixes, and fullscreen scaling.">
-  <meta name="keywords" content="Skate 1 Android changelog, Skate 1 v2.1 release notes, Skate 1 Android updates, ReXGlue Skate 1 fixes">
+  <title>Skate 1 Android Changelog — v1.0 to v2.2 Release Notes</title>
+  <meta name="description" content="Full release history for Skate 1 Android Port (v1.0 through v2.2): pinpoint perf.log telemetry, Turnip GPU Driver Manager, persistent perf.log, XXH3-128 descriptor reuse, overlap-only barriers, audio fixes, and fullscreen scaling.">
+  <meta name="keywords" content="Skate 1 Android changelog, Skate 1 v2.2 release notes, Skate 1 Android updates, ReXGlue Skate 1 fixes">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#0d1014">
   <link rel="canonical" href="https://sujshsj.github.io/skate1-android-recomp/changelog.html">
@@ -17,8 +17,8 @@
 
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Skate 1 Android Port">
-  <meta property="og:title" content="Skate 1 Android Changelog — v1.0 to v2.1 Release Notes">
-  <meta property="og:description" content="Full release history for Skate 1 Android Port (v1.0 through v2.1): Turnip GPU Driver Manager, persistent perf.log, XXH3-128 descriptor reuse, overlap-only barriers, audio fixes, and fullscreen scaling.">
+  <meta property="og:title" content="Skate 1 Android Changelog — v1.0 to v2.2 Release Notes">
+  <meta property="og:description" content="Full release history for Skate 1 Android Port (v1.0 through v2.2): pinpoint perf.log telemetry, Turnip GPU Driver Manager, persistent perf.log, XXH3-128 descriptor reuse, overlap-only barriers, audio fixes, and fullscreen scaling.">
   <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/changelog.html">
   <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
   <meta property="og:image:width" content="1200">
@@ -26,8 +26,8 @@
   <meta property="og:image:alt" content="Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 Vulkan)">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Skate 1 Android Changelog — v1.0 to v2.1 Release Notes">
-  <meta name="twitter:description" content="Full release history for Skate 1 Android Port (v1.0 through v2.1): Turnip GPU Driver Manager, persistent perf.log, XXH3-128 descriptor reuse, overlap-only barriers, audio fixes, and fullscreen scaling.">
+  <meta name="twitter:title" content="Skate 1 Android Changelog — v1.0 to v2.2 Release Notes">
+  <meta name="twitter:description" content="Full release history for Skate 1 Android Port (v1.0 through v2.2): pinpoint perf.log telemetry, Turnip GPU Driver Manager, persistent perf.log, XXH3-128 descriptor reuse, overlap-only barriers, audio fixes, and fullscreen scaling.">
   <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,7 +58,7 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Skate 1 Android Port Changelog (v1.0 to v2.1)",
+  "headline": "Skate 1 Android Port Changelog (v1.0 to v2.2)",
   "dateModified": "2026-12-26",
   "url": "https://sujshsj.github.io/skate1-android-recomp/changelog.html",
   "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
@@ -92,7 +92,7 @@
       <div class="container narrow">
         <p class="breadcrumbs"><a href="./index.html">Home</a> / <span>Changelog</span></p>
         <p class="eyebrow">Release History</p>
-        <h1>Skate 1 Android Changelog (v1.0 → v2.1)</h1>
+        <h1>Skate 1 Android Changelog (v1.0 → v2.2)</h1>
         <p class="page-lead">
           Full engineering changelog tracking every bring-up fix, stub discovery, Adreno 619 optimization, and Android UI improvement for <code>org.rexglue.skate1</code>.
         </p>
@@ -101,8 +101,16 @@
 
     <section class="section-plain">
       <div class="container narrow prose">
+        <h2>v2.2 (<code>versionCode 13</code>) — 2026-12-26</h2>
+        <p><a href="https://github.com/sujshsj/skate1-android-recomp/releases/tag/v2.2" rel="noopener">GitHub Release</a> · <a href="https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk" rel="noopener">Download APK (29.9 MB)</a> · <a href="https://drive.google.com/file/d/12r2eJS2Ka-EE77myuB_cgiawpvtfEuS7/view?usp=drivesdk" rel="noopener">Download ZIP (29.5 MB)</a></p>
+        <ul>
+          <li><strong>Real-device <code>v2.1</code> <code>perf.log</code> analysis:</strong> Confirmed fullscreen scaling (<code>2340x1080 → 1040x480</code>), Schema v5 (<code>fifo_relaxed</code> / <code>error</code>), and XXH3-128 descriptor reuse (<code>hit=30.7%</code>, saving <code>10,211</code> writes) on System Vulkan (<code>mode=2</code> FIFO; Turnip not yet tested).</li>
+          <li><strong><code>VulkanPresenter</code> wait vs. CPU split:</strong> Separates <code>pre=</code>, <code>await=</code>, and pure CPU <code>rec=</code> inside <code>perf.log</code>, and logs supported present modes mask <code>modes=0x…</code> in <code>Swapchain:</code>.</li>
+          <li><strong><code>RT resolve</code> &amp; <code>CP:</code> breakdown:</strong> Adds <code>dumps=</code>, <code>tr_skip=tr0/tr1/both</code>, exact <code>RT ng:</code> gate parameters, and 3-second <code>CP:</code> guest FPS / draws / subs / rpass / bar / fence waits.</li>
+        </ul>
+
         <h2>v2.1 (<code>versionCode 12</code>) — 2026-12-26</h2>
-        <p><a href="https://github.com/sujshsj/skate1-android-recomp/releases/tag/v2.1" rel="noopener">GitHub Release</a> · <a href="https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk" rel="noopener">Download APK (29.9 MB)</a> · <a href="https://drive.google.com/file/d/1ttyGo9ICNUjYNlDXPsPg-sFUuI5sVAE0/view?usp=drivesdk" rel="noopener">Download ZIP (29.5 MB)</a></p>
+        <p><a href="https://github.com/sujshsj/skate1-android-recomp/releases/tag/v2.1" rel="noopener">GitHub Release</a> · <a href="https://drive.google.com/file/d/1ttyGo9ICNUjYNlDXPsPg-sFUuI5sVAE0/view?usp=drivesdk" rel="noopener">Archived v2.1 ZIP (29.5 MB)</a></p>
         <ul>
           <li><strong>Custom GPU Driver Manager (<code>libadrenotools</code> + Turnip):</strong> Rootless custom Vulkan driver loading with <strong>DOWNLOAD FROM GITHUB</strong> (<code>K11MCH1/AdrenoToolsDrivers</code> &amp; <code>MrPurple666/purple-turnip</code>, highlighting <code>★ A6xx/619</code> builds), <strong>IMPORT .ZIP</strong>, automatic fallback to System Vulkan, and a boot-failure recovery dialog.</li>
           <li><strong>AdrenoTools Turbo Clocks:</strong> Optional toggle in Settings (<code>OFF</code> by default) to force max GPU clocks within thermal limits (<code>44</code> total options).</li>
@@ -213,7 +221,7 @@
             <em>Compare tech →</em>
           </a>
           <a class="guide-card" href="./changelog.html">
-            <strong>Changelog (v1.0 → v2.1)</strong>
+            <strong>Changelog (v1.0 → v2.2)</strong>
             <span>Every crash fix, stub table, GPU fast path, and pacing update.</span>
             <em>See release history →</em>
           </a>

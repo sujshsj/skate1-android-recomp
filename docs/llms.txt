@@ -1,4 +1,4 @@
-# Skate 1 Android Port (v2.1)
+# Skate 1 Android Port (v2.2)
 
 > Native Android ARM64 (`arm64-v8a`) static recompilation port of **Skate** (*Skate 1*, 2007, Xbox 360, PAL) powered by Vulkan, ReXGlue (`270de89`), and `libadrenotools` (`8fae8ce`, rootless Mesa Turnip GPU driver loading). Not an emulator: PowerPC code is statically recompiled ahead-of-time to C++23 and compiled to native ARM64 machine code.
 
@@ -6,16 +6,16 @@
 - Target game: Skate (2007, EA Black Box, Xbox 360, PAL)
 - Required disc IDs: Title ID `45410813`, Media ID `1F6E4912` (`default.xex`)
 - Legal policy: Zero copyrighted game assets or ROMs included. Users supply their own legally dumped game files.
-- Latest version: `v2.1` (`versionCode 12`), Android 11+ (`minSdk 30`), `arm64-v8a`, Vulkan 1.1+
+- Latest version: `v2.2` (`versionCode 13`), Android 11+ (`minSdk 30`), `arm64-v8a`, Vulkan 1.1+
 - Tested device: Xiaomi 25057RN09I — Snapdragon 6 Gen 3 (`blair`), Adreno 619 (API 1.3.128, driver `0762.40`), 8 GB RAM, Android 16 (SDK 36)
-- Verification status: v2.1 integrates `bylaws/libadrenotools` + in-app **GPU Driver Manager** (`DOWNLOAD FROM GITHUB` from `K11MCH1/AdrenoToolsDrivers` and `MrPurple666/purple-turnip`, plus `.ZIP` import, automatic system fallback, and boot-crash recovery guard), optional `AdrenoTools Turbo Clocks` (`44` total settings), schema v5 auto-migration resetting slow `present=mailbox` → `fifo_relaxed` and `log_level=warning/info` → `error`, `sensorLandscape` lock, and persistent `logs/perf.log` (survives restarts in **EXPORT LOGS**). All 8 `.so` libs, `init_hook_param`, `rex_android_perf_log`, APK v2 signature, and ZIP CRC verified; real-device Turnip & FPS test pending.
+- Verification status: Real-device `v2.1` `perf.log` confirmed fullscreen `2340x1080 -> 1040x480` scaling, Schema v5 (`fifo_relaxed` / `error`), and XXH3-128 descriptor reuse (`hit=30.7%`, saving `10,211` updates) on System Vulkan (`mode=2` FIFO; Turnip not yet tested). `v2.2` adds `pre`/`await`/`rec` timing split, `modes=0x…` mask, `dumps` / `tr_skip` / `RT ng:` gate parameters, and 3s `CP:` guest FPS / draw / barrier / fence telemetry to pinpoint the `1.0 fps` loading stall (`96` `narrow-gates` fallbacks + `48` immediate clears / 3s).
 
 ## Downloads
-- APK (`29.9 MB`, `31,363,040` bytes): https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk
-  - SHA-256: `0012883b355201cb24dfd9eb1fe06d071b9027653187525c6ef768d331f23e9e`
-- ZIP Bundle (`29.5 MB`, `30,951,014` bytes, APK + `INSTALL_GUIDE.txt` + `SHA256SUMS.txt`): https://drive.google.com/file/d/1ttyGo9ICNUjYNlDXPsPg-sFUuI5sVAE0/view?usp=drivesdk
-  - SHA-256: `d4f7354e76e836b52a16b92844dab41e8ed76f483e0c288eac7afc864c3b199e`
-- GitHub Release: https://github.com/sujshsj/skate1-android-recomp/releases/tag/v2.1
+- APK (`29.9 MB`, `31,363,420` bytes): https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk
+  - SHA-256: `2bb1bfc4408d2ca1b875c78ebbdd35cebc86b8b48af1678f944f530e5ebcb8cf`
+- ZIP Bundle (`29.5 MB`, `30,953,315` bytes, APK + `INSTALL_GUIDE.txt` + `SHA256SUMS.txt`): https://drive.google.com/file/d/12r2eJS2Ka-EE77myuB_cgiawpvtfEuS7/view?usp=drivesdk
+  - SHA-256: `0db2e36c427af4436d213416d83c9d72920ec90e3b371aa60db56551f5796d68`
+- GitHub Release: https://github.com/sujshsj/skate1-android-recomp/releases/tag/v2.2
 - Source Repository: https://github.com/sujshsj/skate1-android-recomp
 
 ## Documentation
@@ -25,7 +25,7 @@
 - [Xbox 360 Touch Controls & Gamepads](https://sujshsj.github.io/skate1-android-recomp/controls.html)
 - [Troubleshooting & RexPerf Logs](https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html)
 - [Static Recompilation vs Emulator (Xenia / XenDroid / aX360e)](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)
-- [Changelog (v1.0–v2.1)](https://sujshsj.github.io/skate1-android-recomp/changelog.html)
+- [Changelog (v1.0–v2.2)](https://sujshsj.github.io/skate1-android-recomp/changelog.html)
 - [Build from Source](https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md)
 
 ## Support & Feedback
