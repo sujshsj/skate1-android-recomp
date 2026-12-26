@@ -11,7 +11,7 @@ public final class AppSettings {
 
     public static final String PREFS = "skate1_prefs";
     private static final String KEY_SCHEMA_VER = "schema_ver";
-    private static final int SCHEMA_VER = 3;  // v1.9: audio buffer/pacing crackle fixes
+    private static final int SCHEMA_VER = 4;  // v2.0: XXH3-128 descriptor reuse + overlap-only resolve barrier
     public static final String KEY_ACTIVE_PRESET = "active_preset";    // "ultra60", "balanced", "quality", "custom"
 
     // Presets: "ultra60", "balanced", "quality"
@@ -30,12 +30,15 @@ public final class AppSettings {
     public static final String KEY_SNORM16_FULL = "snorm16_full";      // bool
     public static final String KEY_DIRECT_RESOLVE = "direct_resolve";  // bool
 
-    // v1.7 Mobile GPU Fast Paths
+    // v1.7 - v2.0 Mobile GPU Fast Paths
     public static final String KEY_DIRECT_FAST32 = "direct_fast32";        // bool
     public static final String KEY_DEFERRED_CLEARS = "deferred_clears";    // bool
     public static final String KEY_ROBUST_BUF = "robust_buffer_access";    // bool
     public static final String KEY_SKIP_INERT = "skip_inert_draws";        // bool
     public static final String KEY_REUSE_BINDINGS = "reuse_draw_bindings"; // bool
+    public static final String KEY_REUSE_TEX_DESC = "reuse_tex_desc";      // bool (v2.0)
+    public static final String KEY_OVERLAP_BARRIER = "scaled_resolve_overlap_barrier"; // bool (v2.0)
+    public static final String KEY_SUSTAINED_PERF = "sustained_perf";      // bool (v2.0)
 
     // CPU / Memory / Stability
     public static final String KEY_SHADER_THREADS = "shader_threads";  // "1", "2", "3", "4"
@@ -95,6 +98,11 @@ public final class AppSettings {
                     e.putBoolean(KEY_AUDIO_PACE, true);
                     e.putBoolean(KEY_AUDIO_STATS, false);
                 }
+                if (ver < 4) {
+                    e.putBoolean(KEY_REUSE_TEX_DESC, true);
+                    e.putBoolean(KEY_OVERLAP_BARRIER, true);
+                    e.putBoolean(KEY_SUSTAINED_PERF, false);
+                }
                 e.putInt(KEY_SCHEMA_VER, SCHEMA_VER);
                 e.apply();
             }
@@ -124,6 +132,9 @@ public final class AppSettings {
             e.putBoolean(KEY_ROBUST_BUF, false);
             e.putBoolean(KEY_SKIP_INERT, true);
             e.putBoolean(KEY_REUSE_BINDINGS, true);
+            e.putBoolean(KEY_REUSE_TEX_DESC, true);
+            e.putBoolean(KEY_OVERLAP_BARRIER, true);
+            e.putBoolean(KEY_SUSTAINED_PERF, false);
             e.putString(KEY_SHADER_THREADS, "2");
             e.putBoolean(KEY_READBACK_MEM, false);
             e.putBoolean(KEY_CLEAR_PAGE, false);
@@ -156,6 +167,9 @@ public final class AppSettings {
             e.putBoolean(KEY_ROBUST_BUF, true);
             e.putBoolean(KEY_SKIP_INERT, false);
             e.putBoolean(KEY_REUSE_BINDINGS, false);
+            e.putBoolean(KEY_REUSE_TEX_DESC, false);
+            e.putBoolean(KEY_OVERLAP_BARRIER, false);
+            e.putBoolean(KEY_SUSTAINED_PERF, false);
             e.putString(KEY_SHADER_THREADS, "3");
             e.putBoolean(KEY_READBACK_MEM, false);
             e.putBoolean(KEY_CLEAR_PAGE, true);
@@ -189,6 +203,9 @@ public final class AppSettings {
             e.putBoolean(KEY_ROBUST_BUF, false);
             e.putBoolean(KEY_SKIP_INERT, true);
             e.putBoolean(KEY_REUSE_BINDINGS, true);
+            e.putBoolean(KEY_REUSE_TEX_DESC, true);
+            e.putBoolean(KEY_OVERLAP_BARRIER, true);
+            e.putBoolean(KEY_SUSTAINED_PERF, false);
             e.putString(KEY_SHADER_THREADS, "2");
             e.putBoolean(KEY_READBACK_MEM, false);
             e.putBoolean(KEY_CLEAR_PAGE, false);
@@ -268,12 +285,14 @@ public final class AppSettings {
         put(args, "snorm16_render_target_full_range", String.valueOf(p.getBoolean(KEY_SNORM16_FULL, false)));
         put(args, "direct_host_resolve", String.valueOf(p.getBoolean(KEY_DIRECT_RESOLVE, true)));
 
-        // v1.7 Mobile GPU Fast Paths
+        // v1.7 - v2.0 Mobile GPU Fast Paths
         put(args, "vulkan_direct_resolve_fast32", String.valueOf(p.getBoolean(KEY_DIRECT_FAST32, true)));
         put(args, "vulkan_deferred_resolve_clears", String.valueOf(p.getBoolean(KEY_DEFERRED_CLEARS, true)));
         put(args, "vulkan_robust_buffer_access", String.valueOf(p.getBoolean(KEY_ROBUST_BUF, false)));
         put(args, "vulkan_skip_inert_no_pixel_draws", String.valueOf(p.getBoolean(KEY_SKIP_INERT, true)));
         put(args, "vulkan_reuse_unchanged_draw_bindings", String.valueOf(p.getBoolean(KEY_REUSE_BINDINGS, true)));
+        put(args, "vulkan_reuse_transient_texture_descriptors", String.valueOf(p.getBoolean(KEY_REUSE_TEX_DESC, true)));
+        put(args, "vulkan_scaled_resolve_write_barrier_overlap_only", String.valueOf(p.getBoolean(KEY_OVERLAP_BARRIER, true)));
 
         String hardMb = p.getString(KEY_TEX_CACHE, "512");
         int hard = Integer.parseInt(hardMb);

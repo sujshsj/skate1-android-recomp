@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide</title>
-  <meta name="description" content="Complete Skate 1 Android v1.7 settings guide: ULTRA 60 FPS preset, Adreno 619 lag fixes, Direct Fast32 Resolve, Deferred Clears, FIFO Relaxed, and all 35 CVars.">
+  <meta name="description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and all 43 settings.">
   <meta name="keywords" content="Skate 1 Android best settings, Skate 1 Android lag fix, Skate 1 60 FPS Adreno 619, Snapdragon 6 Gen 3 Skate 1, ReXGlue Vulkan settings, FIFO relaxed Android">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#0d1014">
@@ -18,7 +18,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Skate 1 Android Port">
   <meta property="og:title" content="Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide">
-  <meta property="og:description" content="Complete Skate 1 Android v1.7 settings guide: ULTRA 60 FPS preset, Adreno 619 lag fixes, Direct Fast32 Resolve, Deferred Clears, FIFO Relaxed, and all 35 CVars.">
+  <meta property="og:description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and all 43 settings.">
   <meta property="og:url" content="https://sujshsj.github.io/skate1-android-recomp/settings.html">
   <meta property="og:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
   <meta property="og:image:width" content="1200">
@@ -27,7 +27,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Best Settings for Skate 1 Android — 60 FPS &amp; Lag Fix Guide">
-  <meta name="twitter:description" content="Complete Skate 1 Android v1.7 settings guide: ULTRA 60 FPS preset, Adreno 619 lag fixes, Direct Fast32 Resolve, Deferred Clears, FIFO Relaxed, and all 35 CVars.">
+  <meta name="twitter:description" content="Complete Skate 1 Android v2.0 settings guide: ULTRA 60 FPS preset, XXH3-128 descriptor reuse, overlap-only resolve barriers, Direct Fast32 Resolve, FIFO Relaxed, audio fixes, and all 43 settings.">
   <meta name="twitter:image" content="https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -59,7 +59,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Best Settings for Skate 1 Android (60 FPS & Adreno 619 Tuning)",
-  "dateModified": "2026-12-25",
+  "dateModified": "2026-12-26",
   "url": "https://sujshsj.github.io/skate1-android-recomp/settings.html",
   "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
   "description": "Technical guide to all 35 CVars, presets, TBDR optimizations, and FIFO Relaxed pacing in Skate 1 Android Port v1.7."
@@ -155,7 +155,7 @@
           </table>
         </div>
 
-        <h2>Why the 5 New v1.7 Fast Paths Matter on Adreno GPUs</h2>
+        <h2>v2.0 &amp; v1.7 Mobile GPU Fast Paths on Adreno GPUs</h2>
         <p>Qualcomm Adreno GPUs use tile-based deferred rendering (TBDR) with fast on-chip GMEM tile memory. Desktop-oriented Xbox 360 emulation habits hurt TBDR badly:</p>
         <ul>
           <li><strong>Direct Fast32 Resolve (<code>--vulkan_direct_resolve_fast32=true</code>):</strong> Upstream <code>direct_host_resolve=true</code> in <code>render_target_cache.cpp</code> was previously a stub that still ran <code>DumpRenderTargets()</code> → EDRAM buffer → copy. The real fast32 shader resolves 32bpp color and D24S8 depth directly in a single compute dispatch.</li>
@@ -163,6 +163,9 @@
           <li><strong>Shader Bounds Checks OFF (<code>--vulkan_robust_buffer_access=false</code>):</strong> Disables extra per-load bounds checks on every vertex fetch and shader buffer access in the Adreno shader compiler. Turn ON only if you suspect out-of-bounds visual corruption.</li>
           <li><strong>Skip Inert No-PS Draws (<code>--vulkan_skip_inert_no_pixel_draws=true</code>):</strong> Drops draws with no pixel shader, zero color mask, disabled depth/stencil, and no active occlusion query.</li>
           <li><strong>Reuse Unchanged Bindings (<code>--vulkan_reuse_unchanged_draw_bindings=true</code>):</strong> Skips redundant sampler cache walks when shaders and sampler parameters match the previous draw in the same submission.</li>
+          <li><strong>Reuse Texture Descriptors (<code>--vulkan_reuse_transient_texture_descriptors=true</code>, v2.0):</strong> Hashes vertex/pixel texture and sampler sets with 128-bit <code>XXH3_128bits</code> and uses <code>texture_bindings_generation</code> to skip redundant descriptor pool allocations, <code>vkUpdateDescriptorSets</code>, and even <code>vkCmdBindDescriptorSets</code> calls.</li>
+          <li><strong>Overlap-Only Resolve Barriers (<code>--vulkan_scaled_resolve_write_barrier_overlap_only=true</code>, v2.0):</strong> Skips consecutive scaled resolve buffer memory barriers when destination ranges do not overlap.</li>
+          <li><strong>Sustained Performance Mode (OFF by default, v2.0):</strong> Enables Android <code>Window.setSustainedPerformanceMode(true)</code> to stabilize clocks during long sessions and avoid sudden thermal drops.</li>
         </ul>
 
         <h2>Why <code>FIFO Relaxed</code> Beats <code>MAILBOX</code> on Mid-Range Phones</h2>
@@ -175,7 +178,7 @@
             <thead><tr><th>Device Tier</th><th>Recommended Starting Point</th></tr></thead>
             <tbody>
               <tr><td>Entry / older Snapdragon 6xx (Adreno 619)</td><td><strong>ULTRA 60 FPS</strong>; drop Resolution Scale to <code>480p</code> if heavy scenes or menus stutter, set Shader Threads to <code>2</code>.</td></tr>
-              <tr><td>Upper mid-range (Snapdragon 7+ Gen 2/3, 870)</td><td><strong>BALANCED</strong> (<code>720p</code>) with all v1.7 fast paths ON.</td></tr>
+              <tr><td>Upper mid-range (Snapdragon 7+ Gen 2/3, 870)</td><td><strong>BALANCED</strong> (<code>720p</code>) with all v2.0 &amp; v1.7 fast paths ON.</td></tr>
               <tr><td>Flagship (Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite)</td><td>Start on <strong>BALANCED</strong> (<code>720p</code>), test <code>1080p</code> native or 2x Anisotropic Filtering while watching the live FPS badge.</td></tr>
             </tbody>
           </table>

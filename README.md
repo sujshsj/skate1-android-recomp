@@ -1,7 +1,7 @@
 # Skate 1 Android Port — Xbox 360 Static Recompilation (ARM64 APK)
 
-[![Download APK v1.9](https://img.shields.io/badge/Download%20APK-v1.9%20(29.8%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
-[![Download ZIP v1.9](https://img.shields.io/badge/Download%20ZIP-Bundle%20(29.5%20MB)-2D7D9A?style=for-the-badge&logo=files&logoColor=white)](https://drive.google.com/file/d/1VXkDz6JbS1nt7O7HwM-887NuWbQSXq5F/view?usp=drivesdk)
+[![Download APK v2.0](https://img.shields.io/badge/Download%20APK-v2.0%20(29.9%20MB)-7AC943?style=for-the-badge&logo=android&logoColor=white)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)
+[![Download ZIP v2.0](https://img.shields.io/badge/Download%20ZIP-Bundle%20(29.5%20MB)-2D7D9A?style=for-the-badge&logo=files&logoColor=white)](https://drive.google.com/file/d/1pM1HxKtI_EJWJ12LFn9TsmhgmExgtuIR/view?usp=drivesdk)
 [![Website](https://img.shields.io/badge/Download%20Page-GitHub%20Pages-24292F?style=for-the-badge&logo=github)](https://sujshsj.github.io/skate1-android-recomp/)
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20ARM64%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/ndk)
@@ -10,22 +10,22 @@
 [![License](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](./LICENSE)
 [![Instagram](https://img.shields.io/badge/Feedback%20%2F%20DM-%40yoru.no.soul-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/yoru.no.soul/)
 
-**Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes redesigned Xbox 360 Flick-It touch controls, fullscreen resolution scaling (`480p`/`540p`/`720p`/`1080p`), AAudio crackle/stutter fixes, live FPS dot badge, dark console settings UI (40 options), and a built-in `IG: @yoru.no.soul` feedback button.
+**Skate 1 Android Port** — a native **Android ARM64 (`arm64-v8a`) static recompilation port** of **Skate (2007, Xbox 360, PAL)** powered by **Vulkan** and [`ReXGlue`](https://github.com/GenryTheFox0/rexglue-android) (`270de89`). Includes redesigned Xbox 360 Flick-It touch controls, fullscreen resolution scaling (`480p`/`540p`/`720p`/`1080p`), AAudio crackle/stutter fixes, live FPS dot badge, dark console settings UI (43 options), XXH3-128 texture descriptor reuse, and a built-in `IG: @yoru.no.soul` feedback button.
 
 > **Legal Notice:** This repository, APK, and ZIP contain **zero** copyrighted game assets, executables (`default.xex`), extracted ISO files, or generated game C++ code. You must supply your own legally dumped copy of **Skate 1 (PAL, Title ID `45410813`, Media ID `1F6E4912`)** to build or play.
 
 ---
 
-## Quick Download & Install (Skate 1 APK v1.9)
+## Quick Download & Install (Skate 1 APK v2.0)
 
 | Download | Size | SHA-256 |
 | --- | --- | --- |
-| **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.8 MB` (`31,290,014` bytes) | `16eace7f1e28825ab8b43e9549021faabaa7a7a3e365c73655c18d8944de83bb` |
-| **[Download `Skate_1-android-v1.9.zip` (APK + Install Guide + SHA-256)](https://drive.google.com/file/d/1VXkDz6JbS1nt7O7HwM-887NuWbQSXq5F/view?usp=drivesdk)** | `29.5 MB` (`30,898,532` bytes) | `bd2e6d69db3e3e81fb76a511f22eabf1eae8a18878b8372503ae7d71547fe806` |
-| **[Download Page (GitHub Pages)](https://sujshsj.github.io/skate1-android-recomp/)** | Clean web download & FAQ | [GitHub Release `v1.9`](https://github.com/sujshsj/skate1-android-recomp/releases/latest) |
+| **[Download `Skate_1-android.apk` (Google Drive)](https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk)** | `29.9 MB` (`31,300,074` bytes) | `4f27308fbe88b4ad505188ccab446b96870c74e5bcc9ffd29114eb8dd263e566` |
+| **[Download `Skate_1-android-v2.0.zip` (APK + Install Guide + SHA-256)](https://drive.google.com/file/d/1pM1HxKtI_EJWJ12LFn9TsmhgmExgtuIR/view?usp=drivesdk)** | `29.5 MB` (`30,904,530` bytes) | `9898dcd8aff62dfa6c399e1e0590f5a0deb9ddf2c7c69732d20d8abec4496f2d` |
+| **[Download Page (GitHub Pages)](https://sujshsj.github.io/skate1-android-recomp/)** | Clean web download & FAQ | [GitHub Release `v2.0`](https://github.com/sujshsj/skate1-android-recomp/releases/latest) |
 
 **3-Step Setup:**
-1. Download & install `Skate_1-android.apk` (Android 11+ / ARM64 / Vulkan required). If updating from `v1.0–v1.8`, **install over it without uninstalling** to keep your game data.
+1. Download & install `Skate_1-android.apk` (Android 11+ / ARM64 / Vulkan required). If updating from `v1.0–v1.9`, **install over it without uninstalling** to keep your game data.
 2. Extract your own **Skate 1 (PAL, `45410813`)** Xbox 360 ISO into a folder containing `default.xex`.
 3. Open **Skate 1** → tap **INSTALL GAME** → pick that folder → tap **SETTINGS → ULTRA 60 FPS** (`540p` fullscreen + `2048` audio buffer) → tap **PLAY**.
 
@@ -42,7 +42,7 @@ Full searchable documentation is hosted on **[sujshsj.github.io/skate1-android-r
 | **[Controls & Gamepad](https://sujshsj.github.io/skate1-android-recomp/controls.html)** | Redesigned Xbox 360 Flick-It touch layout, 8-way compass, Bluetooth & USB pads |
 | **[Troubleshooting & `RexPerf`](https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html)** | Black screen, low-res scaling, audio crackling, HyperOS 120 Hz pacing, log export |
 | **[Recompilation vs Emulator](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)** | How native static recompilation differs from XenDroid, aX360e, and Xenia on Android |
-| **[Changelog](https://sujshsj.github.io/skate1-android-recomp/changelog.html)** | Release history from initial Android boot through `v1.9` audio, scaling & UI upgrade |
+| **[Changelog](https://sujshsj.github.io/skate1-android-recomp/changelog.html)** | Release history from initial Android boot through `v2.0` descriptor reuse, barrier & UI upgrades |
 
 Want to report a bug or share device FPS results? See [`CONTRIBUTING.md`](./CONTRIBUTING.md), open a **[Bug Report](./.github/ISSUE_TEMPLATE/bug_report.yml)**, or submit a **[Device Performance Report](./.github/ISSUE_TEMPLATE/device_report.yml)**.
 
@@ -89,8 +89,8 @@ Want to report a bug or share device FPS results? See [`CONTRIBUTING.md`](./CONT
 | Audio | Working (with fallback) | SDL3/AAudio 48 kHz 6-channel output, plus silent pacing fallback loop to prevent guest audio deadlocks when no device opens. |
 | On-Screen Xbox 360 Controls | Working | Always-visible Left Stick (`MOVE`), Right Stick (`FLICK-IT` + floating fallback), colored A/B/X/Y, D-Pad, LT/LB/L3/RT/RB/R3, BACK/START, opacity/HIDE/PAD pills. |
 | Physical Gamepad Support | Supported | Via SDL3 (`auto` mode hides touch pad when a physical gamepad connects; `on` keeps touch pad visible). |
-| In-App Settings & Presets | Working | 3 one-tap presets (`ULTRA 60 FPS`, `BALANCED`, `QUALITY`) and 35 real CVar/overlay settings persisted in `SharedPreferences`. |
-| Performance / Lag (v1.7) | Needs real-device re-test | Linux `llvmpipe` smoke test (`skate1_008.log`) passed with 0 errors and verified `Direct fast 32bpp resolve pipeline created`, `robustBufferAccess disabled`, and `mode=3` (FIFO Relaxed). Actual Snapdragon 6 Gen 3 / Adreno 619 FPS and typewriter-screen smoothness still need confirmation on physical hardware. |
+| In-App Settings & Presets | Working | 3 one-tap presets (`ULTRA 60 FPS`, `BALANCED`, `QUALITY`) and 43 real CVar/overlay settings persisted in `SharedPreferences`. |
+| Performance / Lag (v2.0) | Needs real-device re-test | Linux `llvmpipe` smoke test (`skate1_008.log`) passed with 0 errors and verified `Direct fast 32bpp resolve pipeline created`, `robustBufferAccess disabled`, and `mode=3` (FIFO Relaxed). v2.0 adds XXH3-128 descriptor set reuse, `texture_bindings_generation` fast path, and overlap-only resolve barriers (`librexgpu-xenos.so` & APK built/verified). Actual Snapdragon 6 Gen 3 / Adreno 619 FPS, audio, and fullscreen scaling still need confirmation on physical hardware. |
 
 ---
 
@@ -108,7 +108,7 @@ Want to report a bug or share device FPS results? See [`CONTRIBUTING.md`](./CONT
   - `vulkan_direct_resolve_fast32` — single compute dispatch reading host render targets directly (replaces the upstream stub that still ran full RT dump → EDRAM buffer → copy)
   - `vulkan_deferred_resolve_clears` — defers resolve clears into the next guest render pass (`vkCmdClearAttachments`), cutting TBDR render-pass churn on Adreno 619
   - `vulkan_robust_buffer_access` — toggleable bounds checking on shader buffer accesses (`false` in `ULTRA 60 FPS` and `BALANCED`)
-  - `vulkan_skip_inert_no_pixel_draws` & `vulkan_reuse_unchanged_draw_bindings`
+  - `vulkan_skip_inert_no_pixel_draws`, `vulkan_reuse_unchanged_draw_bindings`, **`vulkan_reuse_transient_texture_descriptors` (XXH3-128 + generation fast path)**, & **`vulkan_scaled_resolve_write_barrier_overlap_only`**
   - Fixed `VulkanSharedMemory` `kComputeWrite` barrier mask (`VK_ACCESS_SHADER_READ_BIT` → `VK_ACCESS_SHADER_WRITE_BIT`)
   - VBlank catch-up burst cap in `GraphicsSystem`
 - **Dedicated Lightweight FPS Badge** — Rendered in a tiny `WRAP_CONTENT` `TextView` in [`GameActivity.java`](./android/app/src/main/java/org/rexglue/app/GameActivity.java) backed by lock-free `vkQueuePresentKHR` atomics in `vulkan_presenter.cpp`, so updates never invalidate the full-screen `2340×1080` `TouchPadView` overlay.
@@ -124,7 +124,7 @@ flowchart LR
     XEX["Skate 1 PAL<br/>default.xex (user dump)"] --> REX["ReXGlue v0.10.0<br/>+ skate1_config.toml"]
     REX --> GEN["Generated C++23<br/>(not in repo)"]
     GEN --> LIBMAIN["libmain.so<br/>(ARM64 -O3)"]
-    PATCH["patches/rexglue-android.patch<br/>(27 files, +1548/-140)"] --> SDK["rexglue-android<br/>@ 270de89"]
+    PATCH["patches/rexglue-android.patch<br/>(33 files, +2134/-256)"] --> SDK["rexglue-android<br/>@ 270de89"]
     SDK --> RT["librexruntime.so<br/>librexgpu-xenos.so"]
     JAVA["android/ Java Shell<br/>Launcher, Settings, GameActivity, TouchPadView"] --> APK["Skate_1-android.apk<br/>(arm64-v8a, v2 signed)"]
     LIBMAIN --> APK
@@ -157,7 +157,7 @@ Configured via [`android/app/src/main/assets/touchpad.txt`](./android/app/src/ma
 
 Managed in [`AppSettings.java`](./android/app/src/main/java/org/rexglue/app/AppSettings.java) and [`SettingsDialogHelper.java`](./android/app/src/main/java/org/rexglue/app/SettingsDialogHelper.java), with defaults mirrored in [`android/app/src/main/assets/args.txt`](./android/app/src/main/assets/args.txt):
 
-| Setting | `ULTRA 60 FPS` | `BALANCED` (default) | `QUALITY` |
+| Setting | `ULTRA 60 FPS` (default) | `BALANCED` | `QUALITY` |
 | --- | --- | --- | --- |
 | Resolution Scale (`setFixedSize`) | `540p` | `720p` | `native` (1080p) |
 | Present Mode / VSync | `fifo_relaxed` (`vsync=true`) | `fifo_relaxed` (`vsync=true`) | `fifo` (`vsync=true`) |
@@ -167,6 +167,9 @@ Managed in [`AppSettings.java`](./android/app/src/main/java/org/rexglue/app/AppS
 | Shader Bounds Checks (`robustBufferAccess`) | `OFF` | `OFF` | `ON` |
 | Skip Inert No-PS Draws | `ON` | `ON` | `OFF` |
 | Reuse Unchanged Bindings | `ON` | `ON` | `OFF` |
+| Reuse Texture Descriptors (`XXH3-128`) | `ON` | `ON` | `OFF` |
+| Overlap-Only Resolve Barriers | `ON` | `ON` | `OFF` |
+| Sustained Perf Mode | `OFF` | `OFF` | `OFF` |
 | 64-bit Gamma RT (`unorm16`) | `OFF` | `OFF` | `ON` |
 | Native 2x MSAA | `OFF` | `OFF` | `ON` |
 | Anisotropic Filtering | `OFF` | `OFF` | `4x` |
@@ -188,6 +191,7 @@ Analysis of the v1.6 phone log (`Xiaomi 25057RN09I`, Adreno 619, `540p`) identif
 2. **Shader Bounds Checking & Draw Overhead** — `robustBufferAccess` was unconditionally enabled on all shader buffer accesses. v1.7 adds `vulkan_robust_buffer_access`, `vulkan_skip_inert_no_pixel_draws`, `vulkan_reuse_unchanged_draw_bindings`, and fixes the `kComputeWrite` barrier mask.
 3. **1000 Hz VBlank Bursting & Unpaced `MAILBOX`** — `vsync=false` drove the guest VBlank thread at `guest_tick_frequency / 1000` with an uncapped catch-up loop, saturating the single Adreno 619 queue and triggering `QueueBuffer time out (avg=407ms, max=1671ms)`. v1.7 caps catch-up ticks and defaults to `fifo_relaxed` (`vsync=true`).
 4. **Full-Screen HWUI Overlay Redraws** — `TouchPadView$2` (appearing 41× in `MIUIScout ANR`) invalidated the entire `2340×1080` transparent overlay every 350 ms. v1.7 isolates the FPS badge into a tiny `WRAP_CONTENT` `TextView`.
+5. **Per-Draw Texture Descriptor Churn (v2.0)** — upstream `command_processor.cpp` allocated and called `vkUpdateDescriptorSets()` on every draw (`TODO(Triang3l): Reuse texture and sampler bindings if not changed`). v2.0 adds a collision-proof 128-bit `XXH3_128bits` per-frame reuse cache + `texture_bindings_generation` fast path, overlap-only consecutive scaled resolve write barriers, lowered pipeline creation logs to `DEBUG`, optional `Sustained Perf Mode`, and 3-second `RexPerf: Desc reuse:` hit-rate telemetry.
 
 ---
 
@@ -217,7 +221,8 @@ Even with `log_level=error`, v1.7 logs lightweight periodic diagnostics to Andro
 ```text
 RexPerf: Swapchain: 1170x540 mode=3 minImg=3 fmt=37
 RexPerf: Present: 30.2 fps | 1170x540 mode=3 ui=0/90 | avg_ms: total=12.40 max=34.1 acq=8.10 rec=0.35 sub=1.80 prs=2.15
-RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=kind-or-64bpp) | def_clear: def=90 pass=85 standalone=5 imm=0
+RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=rt-depth-on-color) | def_clear: def=90 pass=85 standalone=5 imm=0
+RexPerf: Desc reuse: fast=4120 curr=640 cache=1890 alloc=215 (hit=96.9%, frame_sets=48)
 ```
 
 Tap **EXPORT LOGS** on the launcher to save `crash.log`, runtime logs, and `logcat` (including `RexPerf`) to `Download/skate1_log_<timestamp>.txt`.
@@ -229,10 +234,10 @@ Tap **EXPORT LOGS** on the launcher to save `crash.log`, runtime logs, and `logc
 ## FAQ
 
 **Is Skate 1 playable on Android?**  
-Yes — this is a native `arm64-v8a` static recompilation port of **Skate (2007, Xbox 360, PAL)** using Vulkan. It boots into menus, skater creation, and gameplay on Snapdragon 6 Gen 3 / Adreno 619 (Android 16). v1.7 adds major GPU fast paths and pacing fixes awaiting real-device re-test.
+Yes — this is a native `arm64-v8a` static recompilation port of **Skate (2007, Xbox 360, PAL)** using Vulkan. It boots into menus, skater creation, and gameplay on Snapdragon 6 Gen 3 / Adreno 619 (Android 16). v2.0 adds XXH3-128 texture descriptor set reuse and overlap-only resolve barriers on top of v1.7–v1.9 GPU, scaling, and audio fixes (real-device FPS re-test pending).
 
 **Does the APK include Skate 1 game files?**  
-No. The `29.8 MB` APK contains only the recompiled engine, launcher, settings, and touch controls. You must extract your own legally dumped **Skate 1 (PAL, Title ID `45410813`)** folder containing `default.xex`.
+No. The `29.9 MB` APK contains only the recompiled engine, launcher, settings, and touch controls. You must extract your own legally dumped **Skate 1 (PAL, Title ID `45410813`)** folder containing `default.xex`.
 
 **What are the minimum phone requirements?**  
 Android 11+ (API 30+), 64-bit ARM (`arm64-v8a`), Vulkan 1.1+ GPU (Adreno 6xx/7xx recommended), ~4 GB free storage (3.3 GB for extracted game files + shader cache), and 6–8 GB RAM recommended.

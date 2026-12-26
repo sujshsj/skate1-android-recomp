@@ -1,4 +1,4 @@
-# Skate 1 Android Port (v1.9)
+# Skate 1 Android Port (v2.0)
 
 > Native Android ARM64 (`arm64-v8a`) static recompilation port of **Skate** (*Skate 1*, 2007, Xbox 360, PAL) powered by Vulkan and ReXGlue (`270de89`). Not an emulator: PowerPC code is statically recompiled ahead-of-time to C++23 and compiled to native ARM64 machine code.
 
@@ -6,16 +6,16 @@
 - Target game: Skate (2007, EA Black Box, Xbox 360, PAL)
 - Required disc IDs: Title ID `45410813`, Media ID `1F6E4912` (`default.xex`)
 - Legal policy: Zero copyrighted game assets or ROMs included. Users supply their own legally dumped game files.
-- Latest version: `v1.9` (`versionCode 10`), Android 11+ (`minSdk 30`), `arm64-v8a`, Vulkan 1.1+
+- Latest version: `v2.0` (`versionCode 11`), Android 11+ (`minSdk 30`), `arm64-v8a`, Vulkan 1.1+
 - Tested device: Xiaomi 25057RN09I — Snapdragon 6 Gen 3 (`blair`), Adreno 619 (API 1.3.128, driver `0762.40`), 8 GB RAM, Android 16 (SDK 36)
-- Verification status: Boots into menus and gameplay on Adreno 619. v1.9 fixes low-res `SDLSurface` corner shrinking (`MATCH_PARENT` + `FullScreenSDLSurface.onMeasure()`), adds multi-layer audio crackle fixes (`audio_device_sample_frames=1024`, `audio_maxqframes=16`, credit pacing, CV wait, anti-click ramps, `kAboveNormal` Audio/XMA workers, 2 ms poll), upgrades TouchPadView/Launcher/Settings UI, and filters `RexPerf` in `EXPORT LOGS`. ARM64 APK/ZIP built & verified; real-device audio/FPS/scaling re-test pending.
+- Verification status: Boots into menus and gameplay on Adreno 619. v2.0 adds per-frame 128-bit XXH3 transient texture descriptor set reuse (`vulkan_reuse_transient_texture_descriptors=true`) with `texture_bindings_generation` fast path, overlap-only consecutive scaled resolve write barriers (`vulkan_scaled_resolve_write_barrier_overlap_only=true`), silenced per-pipeline INFO log spam, optional Sustained Performance Mode toggle, and 3-second `RexPerf` descriptor reuse telemetry, building on v1.9 fullscreen scaling + audio crackle fixes + redesigned controls. ARM64 APK/ZIP built & verified; real-device FPS/audio/scaling re-test pending.
 
 ## Downloads
-- APK (`29.8 MB`, `31,290,014` bytes): https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk
-  - SHA-256: `16eace7f1e28825ab8b43e9549021faabaa7a7a3e365c73655c18d8944de83bb`
-- ZIP Bundle (`29.5 MB`, `30,898,532` bytes, APK + `INSTALL_GUIDE.txt` + `SHA256SUMS.txt`): https://drive.google.com/file/d/1VXkDz6JbS1nt7O7HwM-887NuWbQSXq5F/view?usp=drivesdk
-  - SHA-256: `bd2e6d69db3e3e81fb76a511f22eabf1eae8a18878b8372503ae7d71547fe806`
-- GitHub Release: https://github.com/sujshsj/skate1-android-recomp/releases/tag/v1.9
+- APK (`29.9 MB`, `31,300,074` bytes): https://drive.google.com/file/d/1l2poMvlOJRJJAHJ6ht6Y_byN_xd_dz9v/view?usp=drivesdk
+  - SHA-256: `4f27308fbe88b4ad505188ccab446b96870c74e5bcc9ffd29114eb8dd263e566`
+- ZIP Bundle (`29.5 MB`, `30,904,530` bytes, APK + `INSTALL_GUIDE.txt` + `SHA256SUMS.txt`): https://drive.google.com/file/d/1pM1HxKtI_EJWJ12LFn9TsmhgmExgtuIR/view?usp=drivesdk
+  - SHA-256: `9898dcd8aff62dfa6c399e1e0590f5a0deb9ddf2c7c69732d20d8abec4496f2d`
+- GitHub Release: https://github.com/sujshsj/skate1-android-recomp/releases/tag/v2.0
 - Source Repository: https://github.com/sujshsj/skate1-android-recomp
 
 ## Documentation
@@ -25,10 +25,9 @@
 - [Xbox 360 Touch Controls & Gamepads](https://sujshsj.github.io/skate1-android-recomp/controls.html)
 - [Troubleshooting & RexPerf Logs](https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html)
 - [Static Recompilation vs Emulator (Xenia / XenDroid / aX360e)](https://sujshsj.github.io/skate1-android-recomp/recompilation-vs-emulator.html)
-- [Changelog (v1.0–v1.9)](https://sujshsj.github.io/skate1-android-recomp/changelog.html)
+- [Changelog (v1.0–v2.0)](https://sujshsj.github.io/skate1-android-recomp/changelog.html)
 - [Build from Source](https://github.com/sujshsj/skate1-android-recomp/blob/main/BUILDING.md)
 
 ## Support & Feedback
 - Instagram DM (errors, black screen, crash feedback): [@yoru.no.soul](https://www.instagram.com/yoru.no.soul/)
 - Bug reports & device compatibility: https://github.com/sujshsj/skate1-android-recomp/issues/new/choose
-

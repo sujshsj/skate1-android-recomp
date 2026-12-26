@@ -83,7 +83,7 @@ public class LauncherActivity extends Activity {
         headRow.setOrientation(LinearLayout.HORIZONTAL);
         headRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView verPill = pillLabel("v1.9  ·  ARM64 VULKAN", 0xFF94A3B8, 0xFF1B2230, 0xFF2D394F);
+        TextView verPill = pillLabel("v2.0  ·  ARM64 VULKAN", 0xFF94A3B8, 0xFF1B2230, 0xFF2D394F);
         mBadge = pillLabel("CHECKING", ACCENT, 0xFF1E2D16, ACCENT);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -388,13 +388,16 @@ public class LauncherActivity extends Activity {
             try {
                 SharedPreferences prefs = AppSettings.prefs(this);
                 StringBuilder sb = new StringBuilder();
-                sb.append("Skate 1 Android Log Export (v1.9)\n");
+                sb.append("Skate 1 Android Log Export (v2.0)\n");
                 sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
                 sb.append("Hardware: ").append(Build.HARDWARE).append(" | SoC: ").append(Build.BOARD).append('\n');
                 sb.append("Android: ").append(Build.VERSION.RELEASE)
                   .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
                 sb.append("Settings: res=").append(prefs.getString(AppSettings.KEY_RES, "540p"))
                   .append(" present=").append(prefs.getString(AppSettings.KEY_PRESENT, "fifo_relaxed"))
+                  .append(" desc_reuse=").append(prefs.getBoolean(AppSettings.KEY_REUSE_TEX_DESC, true))
+                  .append(" overlap_bar=").append(prefs.getBoolean(AppSettings.KEY_OVERLAP_BARRIER, true))
+                  .append(" sustained=").append(prefs.getBoolean(AppSettings.KEY_SUSTAINED_PERF, false))
                   .append(" audio_frames=").append(prefs.getString(AppSettings.KEY_AUDIO_FRAMES, "1024"))
                   .append(" audio_q=").append(prefs.getString(AppSettings.KEY_AUDIO_QUEUE, "16"))
                   .append(" pace=").append(prefs.getBoolean(AppSettings.KEY_AUDIO_PACE, true))

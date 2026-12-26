@@ -251,6 +251,14 @@ public class GameActivity extends SDLActivity {
         }
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                && prefs.getBoolean(AppSettings.KEY_SUSTAINED_PERF, false)) {
+            try {
+                getWindow().setSustainedPerformanceMode(true);
+                Log.i("RexPerf", "Sustained performance mode enabled");
+            } catch (Throwable ignored) {
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mSurface != null && targetHz > 0f) {
             final float hzFinal = targetHz;
             mSurface.getHolder().addCallback(new SurfaceHolder.Callback() {

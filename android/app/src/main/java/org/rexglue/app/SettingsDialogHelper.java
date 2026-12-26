@@ -53,7 +53,7 @@ final class SettingsDialogHelper {
         TextView header = makeText(activity, "Skate 1 Settings", 19, Color.WHITE, true);
         headerRow.addView(header, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView vBadge = makeText(activity, "v1.9", 11, ACCENT, true);
+        TextView vBadge = makeText(activity, "v2.0", 11, ACCENT, true);
         vBadge.setPadding(dp(activity, 9), dp(activity, 3), dp(activity, 9), dp(activity, 3));
         GradientDrawable vb = new GradientDrawable();
         vb.setCornerRadius(dp(activity, 10));
@@ -164,6 +164,15 @@ final class SettingsDialogHelper {
         addToggle(activity, list, prefs, refreshers, onChanged,
                 "Reuse Unchanged Bindings", "Skips repeat sampler cache walks per draw",
                 AppSettings.KEY_REUSE_BINDINGS, true);
+        addToggle(activity, list, prefs, refreshers, onChanged,
+                "Reuse Texture Descriptors", "XXH3-128 cache skips vkUpdateDescriptorSets per draw",
+                AppSettings.KEY_REUSE_TEX_DESC, true);
+        addToggle(activity, list, prefs, refreshers, onChanged,
+                "Overlap-Only Resolve Barriers", "Skips non-overlapping scaled resolve GPU barriers",
+                AppSettings.KEY_OVERLAP_BARRIER, true);
+        addToggle(activity, list, prefs, refreshers, onChanged,
+                "Sustained Perf Mode", "Caps thermal spikes on long sessions (slightly lower peak)",
+                AppSettings.KEY_SUSTAINED_PERF, false);
         addToggle(activity, list, prefs, refreshers, onChanged,
                 "64-bit Gamma RT (UNORM16)", "OFF uses 32-bit RT (2x less bandwidth)",
                 AppSettings.KEY_GAMMA16, false);

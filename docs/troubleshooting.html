@@ -59,7 +59,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Skate 1 Android Troubleshooting & RexPerf Diagnostics",
-  "dateModified": "2026-12-25",
+  "dateModified": "2026-12-26",
   "url": "https://sujshsj.github.io/skate1-android-recomp/troubleshooting.html",
   "image": "https://sujshsj.github.io/skate1-android-recomp/assets/og-image.jpg",
   "description": "Verified fixes and diagnostic guide for Skate 1 Android Port v1.7."
@@ -83,7 +83,7 @@
       "name": "What causes a black screen or C0000001 error?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Both were fixed in earlier releases (VK_EXT_debug_utils made optional in v1.2/v1.3, non_argument_as_local=false deadlock fix in v1.4). Update to v1.9 and clear shader cache once if upgrading from a very old build."
+        "text": "Both were fixed in earlier releases (VK_EXT_debug_utils made optional in v1.2/v1.3, non_argument_as_local=false deadlock fix in v1.4). Update to v2.0 and clear shader cache once if upgrading from a very old build."
       }
     }
   ]
@@ -132,7 +132,7 @@
             <tbody>
               <tr>
                 <td><strong>Severe lag / 1–2s freezes (v1.6)</strong></td>
-                <td>Upgrade to <strong>v1.9</strong> and apply <strong>ULTRA 60 FPS</strong>. v1.7 fixes the fake <code>direct_host_resolve</code> stub, adds deferred resolve clears, disables <code>robustBufferAccess</code>, stops the 1000 Hz VBlank storm, and isolates the FPS badge from <code>TouchPadView</code>.</td>
+                <td>Upgrade to <strong>v2.0</strong> and apply <strong>ULTRA 60 FPS</strong>. v1.7 fixes the fake <code>direct_host_resolve</code> stub, adds deferred resolve clears, disables <code>robustBufferAccess</code>, stops the 1000 Hz VBlank storm, and isolates the FPS badge from <code>TouchPadView</code>.</td>
               </tr>
               <tr>
                 <td><strong><code>Call to invalid or unregistered function at 0x8242B3E0</code></strong></td>
@@ -144,7 +144,7 @@
               </tr>
               <tr>
                 <td><strong><code>Graphics presentation setup failed: C0000001</code></strong></td>
-                <td>Fixed in v1.2/v1.3 by making <code>VK_EXT_debug_utils</code> optional on Adreno 619 drivers. Make sure you are on v1.9.</td>
+                <td>Fixed in v1.2/v1.3 by making <code>VK_EXT_debug_utils</code> optional on Adreno 619 drivers. Make sure you are on v2.0.</td>
               </tr>
               <tr>
                 <td><strong>Game runs too hot or stays at 120 Hz on Xiaomi HyperOS</strong></td>
@@ -221,7 +221,7 @@ RexPerf: RT resolve: attempt=180 ok=120 fb=60 (last_fb=kind-or-64bpp) | def_clea
             <em>Compare tech →</em>
           </a>
           <a class="guide-card" href="./changelog.html">
-            <strong>Changelog (v1.0 → v1.9)</strong>
+            <strong>Changelog (v1.0 → v2.0)</strong>
             <span>Every crash fix, stub table, GPU fast path, and pacing update.</span>
             <em>See release history →</em>
           </a>

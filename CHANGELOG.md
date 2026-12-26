@@ -2,6 +2,17 @@
 
 All notable changes to the **Skate 1 Android ARM64** static recompilation port (`org.rexglue.skate1`).
 
+## v2.0 (`versionCode 11`) — 2026-12-26
+**XXH3-128 Texture Descriptor Reuse, Overlap-Only Barriers & Thermal Stability**
+- **Per-Frame Texture Descriptor Set Reuse (`--vulkan_reuse_transient_texture_descriptors=true`)**: Resolved the upstream `TODO(Triang3l): Reuse texture and sampler bindings if not changed` in `command_processor.cpp`. Each draw hashes `(is_vertex, texture_count, sampler_count, imageViews, samplers)` using 128-bit `XXH3_128bits` (collision-proof across the frame) and reuses matching descriptor sets either in place (skipping allocation, `vkUpdateDescriptorSets`, and `vkCmdBindDescriptorSets`) or from the per-frame reuse cache (`texture_transient_descriptor_set_reuse_cache_`, cleared on frame open and `ClearTransientDescriptorPools()` and populated strictly after `vkUpdateDescriptorSets` succeeds).
+- **Texture Binding Generation Fast Path**: Added `texture_bindings_generation()` to `TextureCache` (`cache.h` / `cache.cpp`) and `texture_bindings_unchanged_this_draw_` in `VulkanCommandProcessor` so consecutive draws with identical shaders, samplers, and binding generation skip image-view gathering and hashing altogether.
+- **Overlap-Only Scaled Resolve Write Barriers (`--vulkan_scaled_resolve_write_barrier_overlap_only=true`)**: Added destination-range overlap checking in `VulkanTextureCache::UseScaledResolveBufferForWrite()` to skip redundant consecutive buffer memory barriers when scaled resolve regions do not overlap.
+- **Reduced Pipeline Creation Log Overhead**: Lowered per-pipeline creation logs in `pipeline_cache.cpp` from `REXGPU_INFO` to `REXGPU_DEBUG`.
+- **Optional Sustained Performance Mode**: Added `Sustained Perf Mode` toggle (`Window.setSustainedPerformanceMode`, `OFF` by default) in `GameActivity.java` / `SettingsDialogHelper.java` to reduce thermal throttling drops during long play sessions.
+- **3-Second `RexPerf` Descriptor Telemetry**: Added `Desc reuse: fast=... curr=... cache=... alloc=... (hit=...%, frame_sets=...)` logging in `command_processor.cpp` (visible in **EXPORT LOGS**) plus `desc_reuse`/`overlap_bar`/`sustained` flags in the log export header.
+- **Schema v4 Auto-Migration**: `AppSettings.java` (`SCHEMA_VER = 4`) upgrades existing installs in place with the new fast paths ON (`ULTRA 60 FPS` and `BALANCED`) while preserving game files, saves, and `v1.9` audio settings.
+- **Signing & Verification**: Signed with the same v2 certificate (`SHA-256: 6fa36360166f1ff1fce969251f3f9f3d1e23fa1886f55bb12c4f22c09a3cd162`) for seamless in-place updates. `librexgpu-xenos.so` (`4.4 MB` stripped), `Skate_1-android.apk` (`29.9 MB`), and `Skate_1-android-v2.0.zip` (`29.5 MB`) built and verified cleanly; real-device FPS/audio/scaling re-test on Xiaomi `25057RN09I` (Adreno 619) still pending.
+
 ## v1.9 (`versionCode 10`) — 2026-12-25
 **Full-Screen Low-Res Scaling Fix, Audio Crackle Fixes & Pro Console UI**
 - **Full-Screen Low-Resolution Fix (`GameActivity.java`)**: Diagnosed `v1.8` phone log showing `vri size:2340x1080` while `SDLSurface` shrank to `surfaceView size:1040x480` in the top-left corner because `SDLActivity` added `mSurface` with default `WRAP_CONTENT` params before `holder.setFixedSize()`. Added `FullScreenSDLSurface.onMeasure()` + explicit `RelativeLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)` so `480p`, `540p`, and `720p` stretch cleanly fullscreen via hardware display scaling.

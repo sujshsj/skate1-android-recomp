@@ -73,11 +73,67 @@ index c64271b..c2c1898 100644
    void notifyFunctionAdded(FunctionNode* newFunction);
  };
  
+diff --git a/include/rex/graphics/pipeline/texture/cache.h b/include/rex/graphics/pipeline/texture/cache.h
+index d26cd4f..407bf65 100644
+--- a/include/rex/graphics/pipeline/texture/cache.h
++++ b/include/rex/graphics/pipeline/texture/cache.h
+@@ -130,6 +130,10 @@ class TextureCache {
+            (binding->texture_signed && binding->texture_signed->key().scaled_resolve);
+   }
+ 
++  // Backends can compare this between draws to skip rebuilding descriptor
++  // contents when the bound views are unchanged.
++  uint64_t texture_bindings_generation() const { return texture_bindings_generation_; }
++
+  protected:
+   struct TextureKey {
+     // Dimensions minus 1 are stored similarly to how they're stored in fetch
+@@ -619,6 +623,8 @@ class TextureCache {
+   // Bit vector with bits reset on fetch constant writes to avoid parsing fetch
+   // constants again and again.
+   uint32_t texture_bindings_in_sync_ = 0;
++  // See texture_bindings_generation().
++  uint64_t texture_bindings_generation_ = 1;
+ };
+ 
+ }  // namespace rex::graphics
 diff --git a/include/rex/graphics/vulkan/command_processor.h b/include/rex/graphics/vulkan/command_processor.h
-index 696ff48..e2bb995 100644
+index 696ff48..d2d47c6 100644
 --- a/include/rex/graphics/vulkan/command_processor.h
 +++ b/include/rex/graphics/vulkan/command_processor.h
-@@ -787,6 +787,11 @@ class VulkanCommandProcessor : public CommandProcessor {
+@@ -604,6 +604,31 @@ class VulkanCommandProcessor : public CommandProcessor {
+   std::unordered_map<TextureDescriptorSetLayoutKey, std::vector<VkDescriptorSet>,
+                      TextureDescriptorSetLayoutKey::Hasher>
+       texture_transient_descriptor_sets_free_;
++  struct TextureDescriptorSetKeyHash {
++    uint64_t low64 = 0;
++    uint64_t high64 = 0;
++    bool operator==(const TextureDescriptorSetKeyHash& other) const {
++      return low64 == other.low64 && high64 == other.high64;
++    }
++    struct Hasher {
++      size_t operator()(const TextureDescriptorSetKeyHash& key) const {
++        return size_t(key.low64);
++      }
++    };
++  };
++  // Per-frame reuse cache mapping a 128-bit XXH3 hash of (stage, counts,
++  // imageViews, samplers) to an already-written VkDescriptorSet valid for
++  // frame_current_. Cleared on frame open and ClearTransientDescriptorPools().
++  std::unordered_map<TextureDescriptorSetKeyHash, VkDescriptorSet,
++                     TextureDescriptorSetKeyHash::Hasher>
++      texture_transient_descriptor_set_reuse_cache_;
++  TextureDescriptorSetKeyHash current_texture_descriptor_set_hashes_[2]{};
++  bool current_texture_descriptor_set_hash_valid_[2] = {false, false};
++  uint64_t desc_reuse_fast_hits_ = 0;
++  uint64_t desc_reuse_curr_hits_ = 0;
++  uint64_t desc_reuse_cache_hits_ = 0;
++  uint64_t desc_reuse_alloc_misses_ = 0;
++  uint64_t desc_reuse_last_log_ns_ = 0;
+ 
+   std::unique_ptr<VulkanSharedMemory> shared_memory_;
+ 
+@@ -787,6 +812,13 @@ class VulkanCommandProcessor : public CommandProcessor {
    // Currently used samplers.
    std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>> current_samplers_vertex_;
    std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>> current_samplers_pixel_;
@@ -86,6 +142,8 @@ index 696ff48..e2bb995 100644
 +  uint64_t draw_binding_submission_ = 0;
 +  const VulkanShader* draw_binding_vertex_shader_ = nullptr;
 +  const VulkanShader* draw_binding_pixel_shader_ = nullptr;
++  uint64_t draw_binding_texture_generation_ = 0;
++  bool texture_bindings_unchanged_this_draw_ = false;
  
    // Cache render pass currently started in the command buffer with the
    // framebuffer. For dynamic rendering, current_render_pass_ is VK_NULL_HANDLE
@@ -1306,11 +1364,56 @@ index 8f2fcb0..120f1ed 100644
            while (current_time - last_frame_time >= interval_ticks) {
              MarkVblank();
              last_frame_time += interval_ticks;
+diff --git a/src/graphics/pipeline/texture/cache.cpp b/src/graphics/pipeline/texture/cache.cpp
+index 76f5600..cf9141c 100644
+--- a/src/graphics/pipeline/texture/cache.cpp
++++ b/src/graphics/pipeline/texture/cache.cpp
+@@ -589,6 +589,7 @@ void TextureCache::RequestTextures(uint32_t used_texture_mask) {
+     }
+   }
+   if (bindings_changed) {
++    ++texture_bindings_generation_;
+     UpdateTextureBindingsImpl(bindings_changed);
+   }
+ }
+@@ -1002,8 +1003,11 @@ void TextureCache::ResetTextureBindings(bool from_destructor) {
+     bindings_reset |= UINT32_C(1) << i;
+   }
+   texture_bindings_in_sync_ &= ~bindings_reset;
+-  if (!from_destructor && bindings_reset) {
+-    UpdateTextureBindingsImpl(bindings_reset);
++  if (bindings_reset) {
++    ++texture_bindings_generation_;
++    if (!from_destructor) {
++      UpdateTextureBindingsImpl(bindings_reset);
++    }
+   }
+ }
+ 
 diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
-index 6a56ec2..a80a9e8 100644
+index 6a56ec2..de34206 100644
 --- a/src/graphics/vulkan/command_processor.cpp
 +++ b/src/graphics/vulkan/command_processor.cpp
-@@ -69,6 +69,16 @@ REXCVAR_DEFINE_BOOL(vulkan_dynamic_rendering, true, "GPU/Vulkan",
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <cstdint>
+ #include <cstring>
+ #include <iterator>
+@@ -28,6 +29,10 @@
+ #include <rex/dbg.h>
+ #include <rex/logging.h>
+ #include <rex/math.h>
++#include <rex/platform.h>
++#if REX_PLATFORM_ANDROID
++#include <android/log.h>
++#endif
+ #include <rex/graphics/util/draw.h>
+ #include <rex/graphics/flags.h>
+ #include <rex/graphics/pipeline/shader/shader.h>
+@@ -69,6 +74,22 @@ REXCVAR_DEFINE_BOOL(vulkan_dynamic_rendering, true, "GPU/Vulkan",
                      "device (falls back to render passes otherwise)")
      .lifecycle(rex::cvar::Lifecycle::kHotReload);
  
@@ -1324,14 +1427,28 @@ index 6a56ec2..a80a9e8 100644
 +                    "parameters match the previous draw in the same submission")
 +    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 +
++REXCVAR_DEFINE_BOOL(vulkan_reuse_transient_texture_descriptors, false, "GPU/Vulkan",
++                    "Reuse transient vertex/pixel texture descriptor sets within each frame "
++                    "using a 128-bit XXH3 hash and generation fast path to cut Vulkan driver "
++                    "descriptor allocation and vkUpdateDescriptorSets overhead")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
++
  namespace rex::graphics::vulkan {
  
  namespace {
-@@ -3772,8 +3782,38 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+@@ -3709,6 +3730,7 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+   // updates done previously must be performed again because the updates done
+   // before the awaiting may be referencing objects destroyed by
+   // CompletedSubmissionUpdated.
++  bool draw_samplers_reused = false;
+   for (uint32_t i = 0; i < 2; ++i) {
+     if (!BeginSubmission(true)) {
+       return draw_fail("begin_submission");
+@@ -3772,8 +3794,38 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
      // vertex shader types), the bindings will stay the same.
      // TODO(Triang3l): Sampler caching and reuse for adjacent draws within one
      // submission.
-+    bool draw_samplers_reused = false;
++    draw_samplers_reused = false;
 +    if (!i && REXCVAR_GET(vulkan_reuse_unchanged_draw_bindings) && draw_binding_state_valid_ &&
 +        draw_binding_submission_ == GetCurrentSubmission() &&
 +        draw_binding_vertex_shader_ == vertex_shader &&
@@ -1367,7 +1484,7 @@ index 6a56ec2..a80a9e8 100644
        std::vector<std::pair<VulkanTextureCache::SamplerParameters, VkSampler>>& shader_samplers =
            j ? current_samplers_pixel_ : current_samplers_vertex_;
        if (!i) {
-@@ -3832,9 +3872,19 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+@@ -3832,9 +3884,20 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
      CheckSubmissionFenceAndDeviceLoss(sampler_overflow_await_submission);
    }
  
@@ -1375,6 +1492,7 @@ index 6a56ec2..a80a9e8 100644
 +  draw_binding_submission_ = GetCurrentSubmission();
 +  draw_binding_vertex_shader_ = vertex_shader;
 +  draw_binding_pixel_shader_ = pixel_shader;
++  texture_bindings_unchanged_this_draw_ = false;
 +
    uint32_t normalized_color_mask =
        pixel_shader ? draw_util::GetNormalizedColorMask(regs, pixel_shader->writes_color_targets())
@@ -1387,6 +1505,382 @@ index 6a56ec2..a80a9e8 100644
  
    // Update the textures before most other work in the submission because
    // samplers depend on this (and in case of sampler overflow in a submission,
+@@ -3843,6 +3906,13 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+       vertex_shader->GetUsedTextureMaskAfterTranslation() |
+       (pixel_shader != nullptr ? pixel_shader->GetUsedTextureMaskAfterTranslation() : 0);
+   texture_cache_->RequestTextures(used_texture_mask);
++  {
++    uint64_t texture_bindings_generation = texture_cache_->texture_bindings_generation();
++    texture_bindings_unchanged_this_draw_ =
++        draw_samplers_reused &&
++        draw_binding_texture_generation_ == texture_bindings_generation;
++    draw_binding_texture_generation_ = texture_bindings_generation;
++  }
+ 
+   const VulkanPipelineCache::PipelineLayoutProvider* pipeline_layout_provider;
+   // Set up the render targets - this may perform dispatches and draws.
+@@ -5182,6 +5252,11 @@ bool VulkanCommandProcessor::BeginSubmission(bool is_guest_command) {
+         shared_memory_and_edram_descriptor_set_;
+     current_graphics_descriptor_set_values_up_to_date_ =
+         UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetSharedMemoryAndEdram;
++    // Cached sets belong to the previous frame and may be recycled once it
++    // completes below.
++    texture_transient_descriptor_set_reuse_cache_.clear();
++    current_texture_descriptor_set_hash_valid_[0] = false;
++    current_texture_descriptor_set_hash_valid_[1] = false;
+ 
+     // Reclaim pool pages - no need to do this every small submission since some
+     // may be reused.
+@@ -5496,6 +5571,11 @@ bool VulkanCommandProcessor::EndSubmission(bool is_swap) {
+ }
+ 
+ void VulkanCommandProcessor::ClearTransientDescriptorPools() {
++  texture_transient_descriptor_set_reuse_cache_.clear();
++  current_texture_descriptor_set_hash_valid_[0] = false;
++  current_texture_descriptor_set_hash_valid_[1] = false;
++  draw_binding_state_valid_ = false;
++  texture_bindings_unchanged_this_draw_ = false;
+   texture_transient_descriptor_sets_free_.clear();
+   texture_transient_descriptor_sets_used_.clear();
+   transient_descriptor_allocator_textures_.Reset();
+@@ -6566,70 +6646,190 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+     sampler_count_pixel = 0;
+     texture_count_pixel = 0;
+   }
+-  // TODO(Triang3l): Reuse texture and sampler bindings if not changed.
+-  current_graphics_descriptor_set_values_up_to_date_ &=
+-      ~((UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetTexturesVertex) |
+-        (UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetTexturesPixel));
++  // Texture/sampler descriptor set reuse (resolving the upstream
++  // "TODO(Triang3l): Reuse texture and sampler bindings if not changed").
++  const bool have_vertex_textures = texture_count_vertex || sampler_count_vertex;
++  const bool have_pixel_textures = texture_count_pixel || sampler_count_pixel;
++  const bool reuse_texture_descriptor_sets =
++      REXCVAR_GET(vulkan_reuse_transient_texture_descriptors);
++  constexpr uint32_t kTexturesVertexBit = UINT32_C(1)
++                                          << SpirvShaderTranslator::kDescriptorSetTexturesVertex;
++  constexpr uint32_t kTexturesPixelBit = UINT32_C(1)
++                                         << SpirvShaderTranslator::kDescriptorSetTexturesPixel;
++  // Fast path: IssueDraw established identical shaders, samplers and texture
++  // binding generation in this submission, and recorded sets are still valid.
++  const bool texture_descriptor_fast_path =
++      texture_bindings_unchanged_this_draw_ && reuse_texture_descriptor_sets &&
++      (!have_vertex_textures ||
++       (current_texture_descriptor_set_hash_valid_[0] &&
++        (current_graphics_descriptor_set_values_up_to_date_ & kTexturesVertexBit))) &&
++      (!have_pixel_textures ||
++       (current_texture_descriptor_set_hash_valid_[1] &&
++        (current_graphics_descriptor_set_values_up_to_date_ & kTexturesPixelBit)));
++
++  size_t vertex_texture_image_info_offset = 0;
++  size_t vertex_sampler_image_info_offset = 0;
++  size_t pixel_texture_image_info_offset = 0;
++  size_t pixel_sampler_image_info_offset = 0;
++  if (!texture_descriptor_fast_path) {
++    descriptor_write_image_info_.clear();
++    descriptor_write_image_info_.reserve(
++        (have_vertex_textures ? texture_count_vertex + sampler_count_vertex : 0) +
++        (have_pixel_textures ? texture_count_pixel + sampler_count_pixel : 0));
++    vertex_texture_image_info_offset = descriptor_write_image_info_.size();
++    if (have_vertex_textures && texture_count_vertex) {
++      for (const VulkanShader::TextureBinding& texture_binding : textures_vertex) {
++        VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
++        descriptor_image_info.imageView = texture_cache_->GetActiveBindingOrNullImageView(
++            texture_binding.fetch_constant, texture_binding.dimension,
++            bool(texture_binding.is_signed));
++        descriptor_image_info.imageLayout = descriptor_image_info.imageView != VK_NULL_HANDLE
++                                                ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
++                                                : VK_IMAGE_LAYOUT_UNDEFINED;
++      }
++    }
++    vertex_sampler_image_info_offset = descriptor_write_image_info_.size();
++    if (have_vertex_textures && sampler_count_vertex) {
++      for (const std::pair<VulkanTextureCache::SamplerParameters, VkSampler>& sampler_pair :
++           current_samplers_vertex_) {
++        VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
++        descriptor_image_info.sampler = sampler_pair.second;
++      }
++    }
++    pixel_texture_image_info_offset = descriptor_write_image_info_.size();
++    if (have_pixel_textures && texture_count_pixel) {
++      for (const VulkanShader::TextureBinding& texture_binding : *textures_pixel) {
++        VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
++        descriptor_image_info.imageView = texture_cache_->GetActiveBindingOrNullImageView(
++            texture_binding.fetch_constant, texture_binding.dimension,
++            bool(texture_binding.is_signed));
++        descriptor_image_info.imageLayout = descriptor_image_info.imageView != VK_NULL_HANDLE
++                                                ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
++                                                : VK_IMAGE_LAYOUT_UNDEFINED;
++      }
++    }
++    pixel_sampler_image_info_offset = descriptor_write_image_info_.size();
++    if (have_pixel_textures && sampler_count_pixel) {
++      for (const std::pair<VulkanTextureCache::SamplerParameters, VkSampler>& sampler_pair :
++           current_samplers_pixel_) {
++        VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
++        descriptor_image_info.sampler = sampler_pair.second;
++      }
++    }
++  }
+ 
+-  // Make sure new descriptor sets are bound to the command buffer.
++  auto hash_texture_bindings =
++      [](bool is_vertex, uint32_t texture_count, uint32_t sampler_count,
++         const VkDescriptorImageInfo* texture_image_info,
++         const VkDescriptorImageInfo* sampler_image_info) -> TextureDescriptorSetKeyHash {
++    XXH3_state_t hash_state;
++    XXH3_128bits_reset(&hash_state);
++    const uint32_t layout_dimensions[3] = {uint32_t(is_vertex), texture_count, sampler_count};
++    XXH3_128bits_update(&hash_state, layout_dimensions, sizeof(layout_dimensions));
++    for (uint32_t i = 0; i < texture_count; ++i) {
++      XXH3_128bits_update(&hash_state, &texture_image_info[i].imageView, sizeof(VkImageView));
++    }
++    for (uint32_t i = 0; i < sampler_count; ++i) {
++      XXH3_128bits_update(&hash_state, &sampler_image_info[i].sampler, sizeof(VkSampler));
++    }
++    XXH128_hash_t digest = XXH3_128bits_digest(&hash_state);
++    return TextureDescriptorSetKeyHash{digest.low64, digest.high64};
++  };
++
++  TextureDescriptorSetKeyHash texture_descriptor_set_hashes[2]{};
++  bool texture_descriptor_set_contents_current[2] = {false, false};
++  VkDescriptorSet texture_descriptor_set_cached[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
++  if (texture_descriptor_fast_path) {
++    texture_descriptor_set_contents_current[0] = have_vertex_textures;
++    texture_descriptor_set_contents_current[1] = have_pixel_textures;
++    if (have_vertex_textures) ++desc_reuse_fast_hits_;
++    if (have_pixel_textures) ++desc_reuse_fast_hits_;
++  } else if (reuse_texture_descriptor_sets) {
++    if (have_vertex_textures) {
++      texture_descriptor_set_hashes[0] = hash_texture_bindings(
++          true, texture_count_vertex, sampler_count_vertex,
++          descriptor_write_image_info_.data() + vertex_texture_image_info_offset,
++          descriptor_write_image_info_.data() + vertex_sampler_image_info_offset);
++      if (current_texture_descriptor_set_hash_valid_[0] &&
++          (current_graphics_descriptor_set_values_up_to_date_ & kTexturesVertexBit) &&
++          current_texture_descriptor_set_hashes_[0] == texture_descriptor_set_hashes[0]) {
++        texture_descriptor_set_contents_current[0] = true;
++        ++desc_reuse_curr_hits_;
++      } else {
++        auto reuse_it =
++            texture_transient_descriptor_set_reuse_cache_.find(texture_descriptor_set_hashes[0]);
++        if (reuse_it != texture_transient_descriptor_set_reuse_cache_.end()) {
++          texture_descriptor_set_cached[0] = reuse_it->second;
++          ++desc_reuse_cache_hits_;
++        }
++      }
++    }
++    if (have_pixel_textures) {
++      texture_descriptor_set_hashes[1] = hash_texture_bindings(
++          false, texture_count_pixel, sampler_count_pixel,
++          descriptor_write_image_info_.data() + pixel_texture_image_info_offset,
++          descriptor_write_image_info_.data() + pixel_sampler_image_info_offset);
++      if (current_texture_descriptor_set_hash_valid_[1] &&
++          (current_graphics_descriptor_set_values_up_to_date_ & kTexturesPixelBit) &&
++          current_texture_descriptor_set_hashes_[1] == texture_descriptor_set_hashes[1]) {
++        texture_descriptor_set_contents_current[1] = true;
++        ++desc_reuse_curr_hits_;
++      } else {
++        auto reuse_it =
++            texture_transient_descriptor_set_reuse_cache_.find(texture_descriptor_set_hashes[1]);
++        if (reuse_it != texture_transient_descriptor_set_reuse_cache_.end()) {
++          texture_descriptor_set_cached[1] = reuse_it->second;
++          ++desc_reuse_cache_hits_;
++        }
++      }
++    }
++  } else {
++    current_texture_descriptor_set_hash_valid_[0] = false;
++    current_texture_descriptor_set_hash_valid_[1] = false;
++  }
++
++  if (texture_descriptor_set_contents_current[0]) {
++    current_graphics_descriptor_set_values_up_to_date_ |= kTexturesVertexBit;
++  } else if (texture_descriptor_set_cached[0] != VK_NULL_HANDLE) {
++    current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesVertex] =
++        texture_descriptor_set_cached[0];
++    current_graphics_descriptor_set_values_up_to_date_ |= kTexturesVertexBit;
++    // Different descriptor set object must be rebound.
++    current_graphics_descriptor_sets_bound_up_to_date_ &= ~kTexturesVertexBit;
++    current_texture_descriptor_set_hashes_[0] = texture_descriptor_set_hashes[0];
++    current_texture_descriptor_set_hash_valid_[0] = true;
++  } else {
++    current_graphics_descriptor_set_values_up_to_date_ &= ~kTexturesVertexBit;
++    if (!have_vertex_textures) {
++      current_texture_descriptor_set_hash_valid_[0] = false;
++    }
++  }
++  if (texture_descriptor_set_contents_current[1]) {
++    current_graphics_descriptor_set_values_up_to_date_ |= kTexturesPixelBit;
++  } else if (texture_descriptor_set_cached[1] != VK_NULL_HANDLE) {
++    current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesPixel] =
++        texture_descriptor_set_cached[1];
++    current_graphics_descriptor_set_values_up_to_date_ |= kTexturesPixelBit;
++    current_graphics_descriptor_sets_bound_up_to_date_ &= ~kTexturesPixelBit;
++    current_texture_descriptor_set_hashes_[1] = texture_descriptor_set_hashes[1];
++    current_texture_descriptor_set_hash_valid_[1] = true;
++  } else {
++    current_graphics_descriptor_set_values_up_to_date_ &= ~kTexturesPixelBit;
++    if (!have_pixel_textures) {
++      current_texture_descriptor_set_hash_valid_[1] = false;
++    }
++  }
+ 
++  // Make sure new descriptor sets are bound to the command buffer.
+   current_graphics_descriptor_sets_bound_up_to_date_ &=
+       current_graphics_descriptor_set_values_up_to_date_;
+ 
+-  // Fill the texture and sampler write image infos.
+-
+   bool write_vertex_textures =
+-      (texture_count_vertex || sampler_count_vertex) &&
+-      !(current_graphics_descriptor_set_values_up_to_date_ &
+-        (UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetTexturesVertex));
++      have_vertex_textures &&
++      !(current_graphics_descriptor_set_values_up_to_date_ & kTexturesVertexBit);
+   bool write_pixel_textures =
+-      (texture_count_pixel || sampler_count_pixel) &&
+-      !(current_graphics_descriptor_set_values_up_to_date_ &
+-        (UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetTexturesPixel));
+-  descriptor_write_image_info_.clear();
+-  descriptor_write_image_info_.reserve(
+-      (write_vertex_textures ? texture_count_vertex + sampler_count_vertex : 0) +
+-      (write_pixel_textures ? texture_count_pixel + sampler_count_pixel : 0));
+-  size_t vertex_texture_image_info_offset = descriptor_write_image_info_.size();
+-  if (write_vertex_textures && texture_count_vertex) {
+-    for (const VulkanShader::TextureBinding& texture_binding : textures_vertex) {
+-      VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
+-      descriptor_image_info.imageView = texture_cache_->GetActiveBindingOrNullImageView(
+-          texture_binding.fetch_constant, texture_binding.dimension,
+-          bool(texture_binding.is_signed));
+-      descriptor_image_info.imageLayout = descriptor_image_info.imageView != VK_NULL_HANDLE
+-                                              ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+-                                              : VK_IMAGE_LAYOUT_UNDEFINED;
+-    }
+-  }
+-  size_t vertex_sampler_image_info_offset = descriptor_write_image_info_.size();
+-  if (write_vertex_textures && sampler_count_vertex) {
+-    for (const std::pair<VulkanTextureCache::SamplerParameters, VkSampler>& sampler_pair :
+-         current_samplers_vertex_) {
+-      VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
+-      descriptor_image_info.sampler = sampler_pair.second;
+-    }
+-  }
+-  size_t pixel_texture_image_info_offset = descriptor_write_image_info_.size();
+-  if (write_pixel_textures && texture_count_pixel) {
+-    for (const VulkanShader::TextureBinding& texture_binding : *textures_pixel) {
+-      VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
+-      descriptor_image_info.imageView = texture_cache_->GetActiveBindingOrNullImageView(
+-          texture_binding.fetch_constant, texture_binding.dimension,
+-          bool(texture_binding.is_signed));
+-      descriptor_image_info.imageLayout = descriptor_image_info.imageView != VK_NULL_HANDLE
+-                                              ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+-                                              : VK_IMAGE_LAYOUT_UNDEFINED;
+-    }
+-  }
+-  size_t pixel_sampler_image_info_offset = descriptor_write_image_info_.size();
+-  if (write_pixel_textures && sampler_count_pixel) {
+-    for (const std::pair<VulkanTextureCache::SamplerParameters, VkSampler>& sampler_pair :
+-         current_samplers_pixel_) {
+-      VkDescriptorImageInfo& descriptor_image_info = descriptor_write_image_info_.emplace_back();
+-      descriptor_image_info.sampler = sampler_pair.second;
+-    }
+-  }
++      have_pixel_textures &&
++      !(current_graphics_descriptor_set_values_up_to_date_ & kTexturesPixelBit);
+ 
+   // Write the new descriptor sets.
+ 
+@@ -6692,7 +6892,7 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+       return false;
+     }
+     write_descriptor_set_count += texture_descriptor_set_write_count;
+-    write_descriptor_set_bits |= UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetTexturesVertex;
++    write_descriptor_set_bits |= kTexturesVertexBit;
+     current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesVertex] =
+         write_textures[0].dstSet;
+   }
+@@ -6709,7 +6909,7 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+       return false;
+     }
+     write_descriptor_set_count += texture_descriptor_set_write_count;
+-    write_descriptor_set_bits |= UINT32_C(1) << SpirvShaderTranslator::kDescriptorSetTexturesPixel;
++    write_descriptor_set_bits |= kTexturesPixelBit;
+     current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesPixel] =
+         write_textures[0].dstSet;
+   }
+@@ -6718,6 +6918,49 @@ bool VulkanCommandProcessor::UpdateBindings(const VulkanShader* vertex_shader,
+     dfn.vkUpdateDescriptorSets(device, write_descriptor_set_count, write_descriptor_sets.data(), 0,
+                                nullptr);
+   }
++  // Cache newly written texture descriptor sets only after vkUpdateDescriptorSets
++  // succeeds so an early return can never leave an unwritten set in the cache.
++  if (reuse_texture_descriptor_sets) {
++    if (write_vertex_textures) {
++      current_texture_descriptor_set_hashes_[0] = texture_descriptor_set_hashes[0];
++      current_texture_descriptor_set_hash_valid_[0] = true;
++      texture_transient_descriptor_set_reuse_cache_.emplace(
++          texture_descriptor_set_hashes[0],
++          current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesVertex]);
++      ++desc_reuse_alloc_misses_;
++    }
++    if (write_pixel_textures) {
++      current_texture_descriptor_set_hashes_[1] = texture_descriptor_set_hashes[1];
++      current_texture_descriptor_set_hash_valid_[1] = true;
++      texture_transient_descriptor_set_reuse_cache_.emplace(
++          texture_descriptor_set_hashes[1],
++          current_graphics_descriptor_sets_[SpirvShaderTranslator::kDescriptorSetTexturesPixel]);
++      ++desc_reuse_alloc_misses_;
++    }
++  }
++#if REX_PLATFORM_ANDROID
++  if (reuse_texture_descriptor_sets) {
++    const uint64_t now_ns = uint64_t(
++        std::chrono::duration_cast<std::chrono::nanoseconds>(
++            std::chrono::steady_clock::now().time_since_epoch())
++            .count());
++    if (desc_reuse_last_log_ns_ == 0) {
++      desc_reuse_last_log_ns_ = now_ns;
++    } else if (now_ns - desc_reuse_last_log_ns_ >= 3000000000ULL) {
++      desc_reuse_last_log_ns_ = now_ns;
++      const uint64_t total_hits =
++          desc_reuse_fast_hits_ + desc_reuse_curr_hits_ + desc_reuse_cache_hits_;
++      const uint64_t total = total_hits + desc_reuse_alloc_misses_;
++      const double hit_pct = total ? (100.0 * double(total_hits) / double(total)) : 0.0;
++      __android_log_print(
++          ANDROID_LOG_INFO, "RexPerf",
++          "Desc reuse: fast=%llu curr=%llu cache=%llu alloc=%llu (hit=%.1f%%, frame_sets=%zu)",
++          (unsigned long long)desc_reuse_fast_hits_, (unsigned long long)desc_reuse_curr_hits_,
++          (unsigned long long)desc_reuse_cache_hits_, (unsigned long long)desc_reuse_alloc_misses_,
++          hit_pct, texture_transient_descriptor_set_reuse_cache_.size());
++    }
++  }
++#endif
+   // Only make valid if all descriptor sets have been allocated and written
+   // successfully.
+   current_graphics_descriptor_set_values_up_to_date_ |= write_descriptor_set_bits;
+diff --git a/src/graphics/vulkan/pipeline_cache.cpp b/src/graphics/vulkan/pipeline_cache.cpp
+index 91ac08f..dfb9308 100644
+--- a/src/graphics/vulkan/pipeline_cache.cpp
++++ b/src/graphics/vulkan/pipeline_cache.cpp
+@@ -3024,12 +3024,12 @@ bool VulkanPipelineCache::EnsurePipelineCreated(const PipelineCreationArguments&
+   // be created from the disk storage.
+ 
+   if (creation_arguments.pixel_shader) {
+-    REXGPU_INFO("Creating graphics pipeline state with VS {:016X}, PS {:016X}",
+-                creation_arguments.vertex_shader->shader().ucode_data_hash(),
+-                creation_arguments.pixel_shader->shader().ucode_data_hash());
++    REXGPU_DEBUG("Creating graphics pipeline state with VS {:016X}, PS {:016X}",
++                 creation_arguments.vertex_shader->shader().ucode_data_hash(),
++                 creation_arguments.pixel_shader->shader().ucode_data_hash());
+   } else {
+-    REXGPU_INFO("Creating graphics pipeline state with VS {:016X}",
+-                creation_arguments.vertex_shader->shader().ucode_data_hash());
++    REXGPU_DEBUG("Creating graphics pipeline state with VS {:016X}",
++                 creation_arguments.vertex_shader->shader().ucode_data_hash());
+   }
+ 
+   const PipelineDescription& description = creation_arguments.pipeline->first;
 diff --git a/src/graphics/vulkan/render_target_cache.cpp b/src/graphics/vulkan/render_target_cache.cpp
 index 0298f06..328d61f 100644
 --- a/src/graphics/vulkan/render_target_cache.cpp
@@ -2405,6 +2899,48 @@ index 6788214..7175243 100644
        return;
      case Usage::kTransferDestination:
        stage_mask = VK_PIPELINE_STAGE_TRANSFER_BIT;
+diff --git a/src/graphics/vulkan/texture_cache.cpp b/src/graphics/vulkan/texture_cache.cpp
+index ecbd940..253dfc4 100644
+--- a/src/graphics/vulkan/texture_cache.cpp
++++ b/src/graphics/vulkan/texture_cache.cpp
+@@ -34,6 +34,10 @@
+ #include <rex/ui/vulkan/util.h>
+ 
+ REXCVAR_DEFINE_BOOL(non_seamless_cube_map, false, "GPU", "Use non-seamless cube map sampling");
++REXCVAR_DEFINE_BOOL(vulkan_scaled_resolve_write_barrier_overlap_only, false, "GPU/Vulkan",
++                    "Skip consecutive scaled resolve write barriers when destination ranges do "
++                    "not overlap")
++    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+ 
+ namespace rex::graphics::vulkan {
+ 
+@@ -2297,13 +2301,19 @@ void VulkanTextureCache::UseScaledResolveBufferForWrite(uint64_t written_start_s
+       std::min(written_length_scaled, scaled_resolve_buffer_size_ - written_start_scaled);
+ 
+   if (scaled_resolve_last_usage_write_ && scaled_resolve_last_written_range_.second) {
+-    VkPipelineStageFlags stage_mask;
+-    VkAccessFlags access_mask;
+-    GetScaledResolveUsageMasks(stage_mask, access_mask, true);
+-    command_processor_.PushBufferMemoryBarrier(
+-        scaled_resolve_buffer_, VkDeviceSize(scaled_resolve_last_written_range_.first),
+-        VkDeviceSize(scaled_resolve_last_written_range_.second), stage_mask, stage_mask,
+-        access_mask, access_mask, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, false);
++    uint64_t previous_start = scaled_resolve_last_written_range_.first;
++    uint64_t previous_end = previous_start + scaled_resolve_last_written_range_.second;
++    uint64_t written_end = written_start_scaled + written_length_scaled;
++    bool ranges_overlap = previous_start < written_end && written_start_scaled < previous_end;
++    if (ranges_overlap || !REXCVAR_GET(vulkan_scaled_resolve_write_barrier_overlap_only)) {
++      VkPipelineStageFlags stage_mask;
++      VkAccessFlags access_mask;
++      GetScaledResolveUsageMasks(stage_mask, access_mask, true);
++      command_processor_.PushBufferMemoryBarrier(
++          scaled_resolve_buffer_, VkDeviceSize(scaled_resolve_last_written_range_.first),
++          VkDeviceSize(scaled_resolve_last_written_range_.second), stage_mask, stage_mask,
++          access_mask, access_mask, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, false);
++    }
+   } else if (!scaled_resolve_last_usage_write_) {
+     VkPipelineStageFlags src_stage_mask, dst_stage_mask;
+     VkAccessFlags src_access_mask, dst_access_mask;
 diff --git a/src/system/function_dispatcher.cpp b/src/system/function_dispatcher.cpp
 index b7f162f..f11ac57 100644
 --- a/src/system/function_dispatcher.cpp
