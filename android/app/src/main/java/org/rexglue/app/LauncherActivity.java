@@ -83,7 +83,7 @@ public class LauncherActivity extends Activity {
         headRow.setOrientation(LinearLayout.HORIZONTAL);
         headRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView verPill = pillLabel("v2.1  ·  ARM64 VULKAN", 0xFF94A3B8, 0xFF1B2230, 0xFF2D394F);
+        TextView verPill = pillLabel("v2.2  ·  ARM64 VULKAN", 0xFF94A3B8, 0xFF1B2230, 0xFF2D394F);
         mBadge = pillLabel("CHECKING", ACCENT, 0xFF1E2D16, ACCENT);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -420,7 +420,7 @@ public class LauncherActivity extends Activity {
             try {
                 SharedPreferences prefs = AppSettings.prefs(this);
                 StringBuilder sb = new StringBuilder();
-                sb.append("Skate 1 Android Log Export (v2.1)\n");
+                sb.append("Skate 1 Android Log Export (v2.2)\n");
                 sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
                 sb.append("Hardware: ").append(Build.HARDWARE).append(" | SoC: ").append(Build.BOARD).append('\n');
                 sb.append("Android: ").append(Build.VERSION.RELEASE)

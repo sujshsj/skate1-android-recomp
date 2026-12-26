@@ -53,7 +53,7 @@ final class SettingsDialogHelper {
         TextView header = makeText(activity, "Skate 1 Settings", 19, Color.WHITE, true);
         headerRow.addView(header, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView vBadge = makeText(activity, "v2.1", 11, ACCENT, true);
+        TextView vBadge = makeText(activity, "v2.2", 11, ACCENT, true);
         vBadge.setPadding(dp(activity, 9), dp(activity, 3), dp(activity, 9), dp(activity, 3));
         GradientDrawable vb = new GradientDrawable();
         vb.setCornerRadius(dp(activity, 10));
